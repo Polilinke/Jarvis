@@ -183,12 +183,14 @@ class JarvisApp(tk.Tk):
         if event is not None and event.widget is not self: return
         width=self.winfo_width()
         if width < 1120:
-            self.grid_columnconfigure(0,weight=0,minsize=175); self.grid_columnconfigure(1,weight=0,minsize=0)
-            for c in range(2,9): self.grid_columnconfigure(c,weight=1,uniform="col")
-            self.grid_columnconfigure(9,weight=0,minsize=225)
-            for c in range(10,12): self.grid_columnconfigure(c,weight=0,minsize=0)
+            for c in range(12): self.grid_columnconfigure(c,weight=1,uniform="col",minsize=0)
+            for c in (0,1,9,10,11): self.grid_columnconfigure(c,weight=0,minsize=0)
+            if hasattr(self,"nav_frame"): self.nav_frame.grid_remove()
+            if hasattr(self,"right_frame"): self.right_frame.grid_remove()
         else:
             for c in range(12): self.grid_columnconfigure(c,weight=1,uniform="col",minsize=0)
+            if hasattr(self,"nav_frame"): self.nav_frame.grid()
+            if hasattr(self,"right_frame"): self.right_frame.grid()
 
     @staticmethod
     def _hex_mix(color, mix):
