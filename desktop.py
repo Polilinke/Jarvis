@@ -3,13 +3,13 @@ from __future__ import annotations
 import math, os, re, json, shutil, subprocess, threading, time, webbrowser, urllib.request, xml.etree.ElementTree as ET, ctypes
 from datetime import datetime
 import tkinter as tk
-from tkinter import messagebox, simpledialog, colorchooser
+from tkinter import messagebox, simpledialog, colorchooser, ttk
 import psutil
 from dotenv import load_dotenv
 from brain.assistant import Jarvis
 from memory.store import MemoryStore
 from providers.gemini import GeminiProvider
-from providers.voice import listen_once, speak
+from providers.voice import listen_once, speak, listen_for_wake_word
 from providers.live_voice import run_live_session
 
 BG = "#090812"; PANEL = "#141220"; EDGE = "#342a4b"; CYAN = "#b48cff"
@@ -24,11 +24,15 @@ class JarvisApp(tk.Tk):
         self.busy=False; self.listening=False; self.voice_enabled=True; self.live_active=False; self.live_stop_event=None; self.running=True; self.started=time.time(); self.rot=0
         self.news_items=[]; self.reminders=[]; self._reminder_ids=[]; self.anim_phase=0
         self.input_level=0.0; self.output_level=0.0; self.theme_accent=ACCENT_DEFAULT
-        self.settings_path=os.path.join("data","arcana_settings.json")
+        self.settings_path=os.path.join("data","arcana_settings.json"); self.settings_data={}
         try:
-            with open(self.settings_path,"r",encoding="utf-8") as sf: self.theme_accent=json.load(sf).get("accent",ACCENT_DEFAULT)
-            if not re.fullmatch(r"#[0-9a-fA-F]{6}",self.theme_accent): self.theme_accent=ACCENT_DEFAULT
-        except (OSError,ValueError,TypeError,AttributeError): self.theme_accent=ACCENT_DEFAULT
+            with open(self.settings_path,"r",encoding="utf-8") as sf: self.settings_data=json.load(sf)
+            self.theme_accent=self.settings_data.get("accent",ACCENT_DEFAULT)
+            if not isinstance(self.theme_accent,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",self.theme_accent): self.theme_accent=ACCENT_DEFAULT
+        except (OSError,ValueError,TypeError,AttributeError): self.settings_data={}
+        self.voice_name=self.settings_data.get("voice_name",""); self.voice_rate=int(self.settings_data.get("voice_rate",0)); self.voice_volume=int(self.settings_data.get("voice_volume",100))
+        self.response_style=self.settings_data.get("response_style","Balanced"); self.assistant.provider.response_style=self.response_style; self.show_nav=bool(self.settings_data.get("show_nav",True)); self.show_right=bool(self.settings_data.get("show_right",True))
+        self.wake_enabled=bool(self.settings_data.get("wake_word",False)); self.wake_active=False; self.wake_stop_event=None; self.speaking=False
         self._apply_accent(self.theme_accent, persist=False)
         self.is_fullscreen=False; self.windowed_geometry="1440x900"; self._anim_after_id=None
         self.title("Arcana | Voice Companion"); self.geometry(self.windowed_geometry); self.minsize(760,620); self.configure(bg=BG)
@@ -44,6 +48,8 @@ class JarvisApp(tk.Tk):
         self._fetch_weather(); self.after(900000, self._weather_refresh_loop)
         self._log("ARCANA", "Online. Type /help for memory and assistant commands.", GREEN)
         self._tick(); self._animate()
+        self.wake_button.configure(text="WAKE WORD ON" if self.wake_enabled else "WAKE WORD OFF",fg=GREEN if self.wake_enabled else BRIGHT)
+        if self.wake_enabled: self.after(1800,self._start_wake_word)
 
     def panel(self, parent, title, **grid):
         box=tk.Frame(parent,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
@@ -177,6 +183,9 @@ class JarvisApp(tk.Tk):
         for label,cmd in [("MEMORIES",lambda:self._quick_send("/memories")),("CLEAR CHAT",lambda:self._quick_send("/clear")),("HELP",lambda:self._quick_send("/help")),("OPEN BROWSER",lambda:webbrowser.open("https://www.google.com")),("EXIT",self.close)]:
             tk.Button(bottom,text=label,command=cmd,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=18,pady=9).pack(side="left",padx=(0,8))
         tk.Button(bottom,text="✦  THEME",command=self._choose_accent,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,8))
+        self.wake_button=tk.Button(bottom,text="WAKE WORD OFF",command=self._toggle_wake_word,bg=PANEL,fg=BRIGHT,activebackground=FAINT,relief="flat",font=BOLD,padx=10,pady=9,cursor="hand2"); self.wake_button.pack(side="left",padx=(0,8))
+        tk.Button(bottom,text="SETTINGS",command=self._open_settings,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=12,pady=9,cursor="hand2").pack(side="left",padx=(0,8))
+        tk.Button(bottom,text="CONNECTIONS",command=self._open_connections,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=10,pady=9,cursor="hand2").pack(side="left",padx=(0,8))
         tk.Label(bottom,text="ARCANA  •  VOICE COMPANION  •  GEMINI + LOCAL MEMORY",bg=BG,fg=DIM,font=SMALL).pack(side="right",pady=10)
 
     def _responsive_layout(self, event=None):
@@ -189,8 +198,10 @@ class JarvisApp(tk.Tk):
             if hasattr(self,"right_frame"): self.right_frame.grid_remove()
         else:
             for c in range(12): self.grid_columnconfigure(c,weight=1,uniform="col",minsize=0)
-            if hasattr(self,"nav_frame"): self.nav_frame.grid()
-            if hasattr(self,"right_frame"): self.right_frame.grid()
+            if hasattr(self,"nav_frame"):
+                self.nav_frame.grid() if self.show_nav else self.nav_frame.grid_remove()
+            if hasattr(self,"right_frame"):
+                self.right_frame.grid() if self.show_right else self.right_frame.grid_remove()
 
     @staticmethod
     def _hex_mix(color, mix):
@@ -202,12 +213,17 @@ class JarvisApp(tk.Tk):
         self.theme_accent=color; CYAN=color; BRIGHT=self._hex_mix(color,.34); FAINT=self._hex_mix(color,.83)
         if persist:
             os.makedirs(os.path.dirname(self.settings_path),exist_ok=True)
-            with open(self.settings_path,"w",encoding="utf-8") as sf: json.dump({"accent":color},sf)
+            self._save_settings()
         self.configure(bg=BG)
         try:
             self.log.tag_configure("ARCANA",foreground=GREEN); self.log.tag_configure("JARVIS",foreground=GREEN); self.log.configure(insertbackground=CYAN)
         except (AttributeError,tk.TclError): pass
         self._draw_reactor()
+
+    def _save_settings(self):
+        self.settings_data.update({"accent":self.theme_accent,"voice_name":self.voice_name,"voice_rate":self.voice_rate,"voice_volume":self.voice_volume,"response_style":self.response_style,"show_nav":self.show_nav,"show_right":self.show_right,"wake_word":self.wake_enabled})
+        os.makedirs(os.path.dirname(self.settings_path),exist_ok=True)
+        with open(self.settings_path,"w",encoding="utf-8") as sf: json.dump(self.settings_data,sf,indent=2)
 
     def _choose_accent(self):
         chosen=colorchooser.askcolor(color=self.theme_accent,title="Choose Arcana accent color",parent=self)[1]
@@ -217,6 +233,62 @@ class JarvisApp(tk.Tk):
         # Small hover lift gives buttons a responsive, bouncy HUD feel.
         button.bind("<Enter>", lambda e,b=button: b.configure(bg=FAINT, fg=BRIGHT, pady=7))
         button.bind("<Leave>", lambda e,b=button: b.configure(bg=PANEL, fg=CYAN, pady=5))
+
+    def _toggle_wake_word(self):
+        self.wake_enabled=not self.wake_enabled
+        self._save_settings()
+        if self.wake_enabled:
+            messagebox.showinfo("Wake word","Hey Arcana uses your microphone and transcribes locally on this PC. No standby audio is uploaded. Turn it off any time with the WAKE WORD button.",parent=self)
+            self._start_wake_word()
+        elif self.wake_stop_event:
+            self.wake_stop_event.set()
+            self._log("SYSTEM","Wake word off. Microphone standby stopped.")
+        self.wake_button.configure(text="WAKE WORD ON" if self.wake_enabled else "WAKE WORD OFF",fg=GREEN if self.wake_enabled else BRIGHT)
+
+    def _start_wake_word(self):
+        if not self.wake_enabled or self.wake_active or self.busy or self.listening or self.live_active: return
+        self.wake_active=True; self.wake_stop_event=threading.Event()
+        self._log("SYSTEM","Wake word on. Say “Hey Arcana” to start; listening stays on this PC.")
+        threading.Thread(target=self._wake_word_worker,args=(self.wake_stop_event,),daemon=True).start()
+
+    def _wake_word_worker(self,stop_event):
+        try: listen_for_wake_word(stop_event,lambda:self.after(0,self._wake_detected,stop_event))
+        except Exception as exc:
+            if self.running: self.after(0,self._wake_failed,str(exc))
+
+    def _wake_detected(self,stop_event):
+        if not self.running or not self.wake_enabled or stop_event is not self.wake_stop_event: return
+        stop_event.set(); self.wake_active=False; self.wake_stop_event=None
+        self._log("SYSTEM","I heard you. Listening for your request.")
+        self.listen()
+
+    def _wake_failed(self,error):
+        self.wake_active=False; self.wake_enabled=False; self._save_settings()
+        self.wake_button.configure(text="WAKE WORD OFF",fg=BRIGHT)
+        self._log("SYSTEM","Wake word stopped: "+error)
+
+    def _open_settings(self):
+        dialog=tk.Toplevel(self); dialog.title("Arcana settings"); dialog.configure(bg=BG); dialog.resizable(False,False); dialog.transient(self); dialog.grab_set()
+        tk.Label(dialog,text="VOICE",bg=BG,fg=CYAN,font=BOLD).grid(row=0,column=0,sticky="w",padx=16,pady=(16,6))
+        tk.Label(dialog,text="Windows voice name (blank = default)",bg=BG,fg=WHITE,font=FONT).grid(row=1,column=0,sticky="w",padx=16)
+        voice=tk.Entry(dialog,bg=PANEL,fg=WHITE,insertbackground=CYAN,width=34); voice.grid(row=2,column=0,sticky="ew",padx=16,pady=5); voice.insert(0,self.voice_name)
+        tk.Label(dialog,text="Speed",bg=BG,fg=WHITE,font=FONT).grid(row=3,column=0,sticky="w",padx=16)
+        rate=tk.Scale(dialog,from_=-10,to=10,orient="horizontal",bg=BG,fg=WHITE,troughcolor=FAINT,highlightthickness=0); rate.set(self.voice_rate); rate.grid(row=4,column=0,sticky="ew",padx=16)
+        tk.Label(dialog,text="Volume",bg=BG,fg=WHITE,font=FONT).grid(row=5,column=0,sticky="w",padx=16)
+        volume=tk.Scale(dialog,from_=0,to=100,orient="horizontal",bg=BG,fg=WHITE,troughcolor=FAINT,highlightthickness=0); volume.set(self.voice_volume); volume.grid(row=6,column=0,sticky="ew",padx=16)
+        tk.Label(dialog,text="Response style",bg=BG,fg=WHITE,font=FONT).grid(row=7,column=0,sticky="w",padx=16,pady=(6,0))
+        style=tk.StringVar(value=self.response_style); ttk.Combobox(dialog,textvariable=style,values=("Concise","Balanced","Detailed"),state="readonly",width=30).grid(row=8,column=0,sticky="ew",padx=16,pady=5)
+        nav=tk.BooleanVar(value=self.show_nav); right=tk.BooleanVar(value=self.show_right)
+        ttk.Checkbutton(dialog,text="Show quick launch and shortcuts",variable=nav).grid(row=9,column=0,sticky="w",padx=16,pady=3)
+        ttk.Checkbutton(dialog,text="Show weather, news, and reminders",variable=right).grid(row=10,column=0,sticky="w",padx=16,pady=3)
+        def save():
+            self.voice_name=voice.get().strip(); self.voice_rate=int(rate.get()); self.voice_volume=int(volume.get()); self.response_style=style.get(); self.assistant.provider.response_style=self.response_style; self.show_nav=nav.get(); self.show_right=right.get(); self._save_settings(); self._responsive_layout(); dialog.destroy()
+        tk.Button(dialog,text="SAVE SETTINGS",command=save,bg=FAINT,fg=BRIGHT,relief="flat",font=BOLD,padx=12,pady=8).grid(row=11,column=0,sticky="ew",padx=16,pady=(12,16))
+
+    def _open_connections(self):
+        messagebox.showinfo("Connect accounts","Google: Arcana can use official Google sign-in after you add a Desktop OAuth client file from Google Cloud Console. Choose which services you want to connect first.
+
+Instagram: official account access requires a Creator or Business account. Personal accounts can open in your browser, but Meta does not offer personal-account messaging through its official API. Arcana never needs your password.",parent=self)
 
     def _open_url(self, url):
         webbrowser.open_new_tab(url)
@@ -335,6 +407,7 @@ class JarvisApp(tk.Tk):
         c=self.reactor; c.delete("all"); w=c.winfo_width() or 700; h=c.winfo_height() or 300
         x=w/2; y=max(110,h*.46); scale=min(1.0,max(.55,(min(w,h*2)-40)/330))
         mic=max(self.input_level,.22 if self.listening else 0.0); voice=max(self.output_level,.20 if self.busy and self.voice_enabled else 0.0)
+        if self.speaking: voice=max(voice,.24+abs(math.sin(self.anim_phase/3))*.36)
         if self.live_active and mic<.025 and voice<.025: mic=.035+abs(math.sin(self.anim_phase/9))*.035
         for i in range(46):
             px=(i*97+23)%max(1,w); py=(i*53+13)%max(1,int(h*.82)); c.create_oval(px,py,px+2,py+2,fill=EDGE,outline="")
@@ -374,6 +447,7 @@ class JarvisApp(tk.Tk):
     def _finish_listening(self,text,error):
         self.listening=False
         self.listen_button.configure(text="LISTEN",state="normal")
+        if self.wake_enabled: self.after(1200,self._start_wake_word)
         if error:
             self._log("SYSTEM",f"Voice input: {error}")
             return
@@ -434,17 +508,21 @@ class JarvisApp(tk.Tk):
             self._log("SYSTEM",f"Gemini 4 Live stopped: {error}")
         else:
             self._log("SYSTEM","Gemini 4 Live session ended.")
+        if self.wake_enabled: self.after(1500,self._start_wake_word)
 
     def _speak_async(self,text):
         if self.voice_enabled and text:
             threading.Thread(target=self._speak_worker,args=(text,),daemon=True).start()
 
     def _speak_worker(self,text):
+        self.speaking=True
         try:
-            speak(text)
+            speak(text,self.voice_name,self.voice_rate,self.voice_volume)
         except Exception:
             if self.running:
                 self.after(0,self._log,"SYSTEM","Voice output unavailable. Check Windows speech support.")
+        finally:
+            self.speaking=False
 
     def send(self):
         if self.live_active:
@@ -472,9 +550,11 @@ class JarvisApp(tk.Tk):
         mapping={"open chrome":"chrome","open browser":"chrome","open edge":"msedge.exe","open vscode":"vscode","open vs code":"vscode","open visual studio code":"vscode","open notepad":"notepad.exe","open calculator":"calc.exe","open task manager":"taskmgr.exe","open files":"explorer.exe","open file explorer":"explorer.exe","open amazon music":"amazon_music","play amazon music":"amazon_music"}
         website_commands={"open youtube":"https://www.youtube.com","open manga":"https://www.mangadex.org","open mangadex":"https://mangadex.org","open natomanga":"https://www.natomanga.com","open reddit":"https://www.reddit.com","open chatgpt":"https://chatgpt.com","open youtube music":"https://music.youtube.com","open overframe":"https://overframe.gg/tier-list/warframes/","open warframe wiki":"https://wiki.warframe.com/","open edumerge":"https://login.edumerge.com/V2/login-page/","open edumerge login":"https://login.edumerge.com/V2/login-page/","open extramarks":"https://www.extramarks.com/view-all-notices","open extramarks notices":"https://www.extramarks.com/view-all-notices","open daily tabs":"__daily_tabs__"}
         if s in website_commands:
+            if not messagebox.askyesno("Arcana action",f"Allow Arcana to open this website?\n\n{text}",parent=self): return "Okay, I cancelled that action."
             if website_commands[s] == "__daily_tabs__": self._open_daily_tabs(); return "Opening your daily websites in browser tabs."
             self._open_url(website_commands[s]); return f"Opening {s[5:]} in a browser tab."
         if s in mapping:
+            if not messagebox.askyesno("Arcana action",f"Allow Arcana to open this app?\n\n{text}",parent=self): return "Okay, I cancelled that action."
             try:self._launch(mapping[s]); return f"Launching {s.replace('open ','')}…"
             except Exception as e:return f"Couldn't launch that app: {e}"
         return None
@@ -508,6 +588,7 @@ class JarvisApp(tk.Tk):
         if not self.running:return
         self.rot=(self.rot+3)%360; self.anim_phase=(self.anim_phase+1)%10000; self.input_level*=.78; self.output_level*=.78; self._draw_reactor(); self._anim_after_id=self.after(55,self._animate)
     def close(self):
+        if self.wake_stop_event: self.wake_stop_event.set()
         if self.live_active:
             self.live_stop_event.set()
             self.after(250,self.close)
