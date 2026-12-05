@@ -42,7 +42,7 @@ def run_live_session(client, stop_event: threading.Event, on_status, on_transcri
             frames_per_buffer=CHUNK_FRAMES,
         )
         asyncio.run(_run_session(
-            client, stop_event, on_status, on_transcript,
+            client, stop_event, on_status, on_transcript, on_level or (lambda speaker, level: None),
             types, input_stream, output_stream,
         ))
     finally:
@@ -91,6 +91,7 @@ async def _run_session(client, stop_event, on_status, on_transcript, on_level, t
                     exception_on_overflow=False,
                 )
                 if chunk:
+                    on_level("YOU", _rms_level(chunk))
                     await session.send_realtime_input(
                         audio=types.Blob(
                             data=chunk,
