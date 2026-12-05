@@ -293,7 +293,7 @@ class JarvisApp(tk.Tk):
         selected={name:tk.BooleanVar(value=name in saved) for name in ("calendar","drive","gmail")}
         ttk.Checkbutton(dialog,text="Google Calendar — view upcoming events",variable=selected["calendar"]).pack(anchor="w",padx=16,pady=2)
         ttk.Checkbutton(dialog,text="Google Drive — list recent file names",variable=selected["drive"]).pack(anchor="w",padx=16,pady=2)
-        ttk.Checkbutton(dialog,text="Gmail — read recent message headers (more sensitive)",variable=selected["gmail"]).pack(anchor="w",padx=16,pady=2)
+        ttk.Checkbutton(dialog,text="Gmail — read recent message metadata only",variable=selected["gmail"]).pack(anchor="w",padx=16,pady=2)
         tk.Label(dialog,text="Setup: create a Desktop OAuth client in Google Cloud, enable the selected APIs, and save its JSON as data/google_client_secret.json. Tokens stay on this PC in data/google_token.json.",bg=BG,fg=DIM,font=SMALL,wraplength=420,justify="left").pack(fill="x",padx=16,pady=(8,8))
         tk.Button(dialog,text="CONNECT GOOGLE",command=lambda:self._connect_google([key for key,var in selected.items() if var.get()]),bg=FAINT,fg=BRIGHT,relief="flat",font=BOLD,padx=12,pady=8).pack(fill="x",padx=16,pady=(0,12))
         tk.Label(dialog,text="INSTAGRAM",bg=BG,fg=CYAN,font=BOLD).pack(anchor="w",padx=16,pady=(4,4))
@@ -303,7 +303,7 @@ class JarvisApp(tk.Tk):
     def _connect_google(self,services):
         if not services:
             messagebox.showinfo("Google services","Choose at least one service to connect.",parent=self); return
-        if "gmail" in services and not messagebox.askyesno("Gmail permission","Arcana will read the headers of up to five recent messages. Continue to Google’s consent screen?",parent=self): return
+        if "gmail" in services and not messagebox.askyesno("Gmail permission","Arcana will read the subject, sender, and date of up to five recent messages; it will not fetch message bodies. Continue to Google’s consent screen?",parent=self): return
         self.settings_data["google_services"]=services; self._save_settings()
         self._log("SYSTEM","Opening Google’s sign-in flow…")
         threading.Thread(target=self._connect_google_worker,args=(services,),daemon=True).start()
