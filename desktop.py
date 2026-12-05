@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from brain.assistant import Jarvis
 from memory.store import MemoryStore
 from providers.gemini import GeminiProvider
+from providers.voice import listen_once, speak
 
 BG = "#020811"; PANEL = "#031522"; EDGE = "#07506a"; CYAN = "#20cfff"
 BRIGHT = "#a8f4ff"; DIM = "#538da4"; FAINT = "#103348"; WHITE = "#d5f7ff"
@@ -18,7 +19,7 @@ FONT = ("Consolas", 9); BOLD = ("Consolas", 9, "bold"); SMALL = ("Consolas", 8)
 class JarvisApp(tk.Tk):
     def __init__(self, assistant: Jarvis, store: MemoryStore):
         super().__init__(); self.assistant=assistant; self.store=store
-        self.busy=False; self.running=True; self.started=time.time(); self.rot=0
+        self.busy=False; self.listening=False; self.voice_enabled=True; self.running=True; self.started=time.time(); self.rot=0
         self.news_items=[]; self.reminders=[]; self._reminder_ids=[]; self.anim_phase=0
         self.is_fullscreen=False; self.windowed_geometry="1440x900"; self._anim_after_id=None
         self.title("J.A.R.V.I.S. | Command Centre"); self.geometry(self.windowed_geometry); self.minsize(1050,700); self.configure(bg=BG)
@@ -123,8 +124,10 @@ class JarvisApp(tk.Tk):
         cmd=tk.Frame(centre,bg=PANEL,highlightthickness=1,highlightbackground=EDGE); cmd.grid(row=2,column=0,sticky="ew",pady=(0,2)); cmd.grid_columnconfigure(1,weight=1)
         tk.Label(cmd,text="›",bg=PANEL,fg=CYAN,font=("Consolas",16,"bold")).grid(row=0,column=0,padx=10)
         self.entry=tk.Entry(cmd,bg=PANEL,fg=BRIGHT,insertbackground=CYAN,relief="flat",font=("Consolas",11)); self.entry.grid(row=0,column=1,sticky="ew",pady=12); self.entry.bind("<Return>",lambda e:self.send())
-        tk.Button(cmd,text="SEND",command=self.send,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=16,pady=8).grid(row=0,column=2,padx=7)
-        tk.Label(centre,text="TRY:  ‘Open Chrome’  •  ‘What’s my schedule?’  •  ‘/help’",bg=BG,fg=DIM,font=SMALL).grid(row=3,column=0,sticky="w",pady=5)
+        self.listen_button=tk.Button(cmd,text="LISTEN",command=self.listen,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=10,pady=8,cursor="hand2"); self.listen_button.grid(row=0,column=2,padx=(4,2))
+        tk.Button(cmd,text="SEND",command=self.send,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=16,pady=8).grid(row=0,column=3,padx=2)
+        self.voice_button=tk.Button(cmd,text="VOICE ON",command=self.toggle_voice,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=10,pady=8,cursor="hand2"); self.voice_button.grid(row=0,column=4,padx=(2,7))
+        tk.Label(centre,text="Press LISTEN to speak • Replies are spoken while VOICE ON",bg=BG,fg=DIM,font=SMALL).grid(row=3,column=0,sticky="w",pady=5)
 
     def _build_right(self):
         right=tk.Frame(self,bg=BG); right.grid(row=1,column=9,columnspan=3,sticky="nsew",padx=(6,14),pady=6)
@@ -333,13 +336,57 @@ class JarvisApp(tk.Tk):
     def _log(self,who,text,color=None):
         self.log.configure(state="normal"); self.log.insert("end",f"[{datetime.now():%H:%M:%S}] {who}\n{text}\n\n",who if who in ("JARVIS","YOU","SYSTEM") else "SYSTEM"); self.log.configure(state="disabled"); self.log.see("end")
 
+    def listen(self):
+        if self.busy or self.listening:
+            return
+        self.listening=True
+        self.listen_button.configure(text="LISTENING…",state="disabled")
+        self._log("SYSTEM","Listening for one phrase. Speak now.")
+        threading.Thread(target=self._listen_for_command,daemon=True).start()
+
+    def _listen_for_command(self):
+        try:
+            text=listen_once()
+            error=None
+        except Exception as exc:
+            text=""
+            error=str(exc)
+        self.after(0,self._finish_listening,text,error)
+
+    def _finish_listening(self,text,error):
+        self.listening=False
+        self.listen_button.configure(text="LISTEN",state="normal")
+        if error:
+            self._log("SYSTEM",f"Voice input: {error}")
+            return
+        if text:
+            self.entry.delete(0,"end")
+            self.entry.insert(0,text)
+            self.send()
+
+    def toggle_voice(self):
+        self.voice_enabled=not self.voice_enabled
+        self.voice_button.configure(text="VOICE ON" if self.voice_enabled else "VOICE OFF")
+        self._log("SYSTEM","Spoken replies enabled." if self.voice_enabled else "Spoken replies muted.")
+
+    def _speak_async(self,text):
+        if self.voice_enabled and text:
+            threading.Thread(target=self._speak_worker,args=(text,),daemon=True).start()
+
+    def _speak_worker(self,text):
+        try:
+            speak(text)
+        except Exception:
+            if self.running:
+                self.after(0,self._log,"SYSTEM","Voice output unavailable. Check Windows speech support.")
+
     def send(self):
         text=self.entry.get().strip()
         if not text or self.busy:return
         self.entry.delete(0,"end")
         local=self._local_command(text)
         if local is not None:
-            self._log("YOU",text); self._log("JARVIS",local); return
+            self._log("YOU",text); self._log("JARVIS",local); self._speak_async(local); return
         self.busy=True; self._log("YOU",text); self.entry.configure(state="disabled")
         threading.Thread(target=self._reply,args=(text,),daemon=True).start()
 
@@ -348,7 +395,7 @@ class JarvisApp(tk.Tk):
         except Exception: reply="I couldn't process that request. Check your connection and try again."; exit_flag=False
         self.after(0,self._finish_reply,reply,exit_flag)
     def _finish_reply(self,reply,exit_flag):
-        self._log("JARVIS",reply); self.busy=False; self.entry.configure(state="normal"); self.entry.focus_set()
+        self._log("JARVIS",reply); self._speak_async(reply); self.busy=False; self.entry.configure(state="normal"); self.entry.focus_set()
         if exit_flag:self.after(400,self.close)
 
     def _local_command(self,text):
@@ -392,8 +439,8 @@ class JarvisApp(tk.Tk):
         if not self.running:return
         self.rot=(self.rot+3)%360; self.anim_phase=(self.anim_phase+1)%10000; self._draw_reactor(); self._anim_after_id=self.after(55,self._animate)
     def close(self):
-        if self.busy:
-            messagebox.showinfo("JARVIS","Wait for the current Gemini reply before closing."); return
+        if self.busy or self.listening:
+            messagebox.showinfo("JARVIS","Wait for the current reply or microphone to finish before closing."); return
         self.running=False
         if self._anim_after_id is not None:
             try:self.after_cancel(self._anim_after_id)
