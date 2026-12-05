@@ -112,6 +112,32 @@ def listen_once() -> str:
     return text
 
 
+
+def listen_for_wake_word(stop_event: threading.Event, on_wake) -> None:
+    """Listen for Hey Arcana with on-device Vosk transcription."""
+    try:
+        import speech_recognition as sr
+        from vosk import KaldiRecognizer
+    except ImportError as exc:
+        raise RuntimeError("Voice recognition packages are missing. Reinstall the project requirements.") from exc
+    model = _load_model()
+    recognizer = sr.Recognizer()
+    try:
+        with sr.Microphone(sample_rate=16000) as source:
+            recognizer.adjust_for_ambient_noise(source, duration=0.4)
+            while not stop_event.is_set():
+                try:
+                    audio = recognizer.listen(source, timeout=1, phrase_time_limit=4)
+                except sr.WaitTimeoutError:
+                    continue
+                decoder = KaldiRecognizer(model, 16000)
+                decoder.AcceptWaveform(audio.get_raw_data(convert_rate=16000, convert_width=2))
+                phrase = json.loads(decoder.FinalResult()).get("text", "").lower()
+                if "hey arcana" in phrase or "hey arcan" in phrase:
+                    on_wake()
+    except OSError as exc:
+        raise RuntimeError(f"Couldn't open the microphone: {exc}") from exc
+
 def speak(text: str) -> None:
     """Speak a response aloud using the default installed Windows voice."""
     if not text.strip():
