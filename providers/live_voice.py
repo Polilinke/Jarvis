@@ -130,5 +130,5 @@ async def _receive(session, output_stream, on_transcript, on_level):
             for part in server.model_turn.parts:
                 if part.inline_data and part.inline_data.data:
                     audio_chunk = part.inline_data.data
-                    on_level('ARCANA', _rms_level(audio_chunk))
+                    on_level("ARCANA", _rms_level(audio_chunk))
                     await asyncio.to_thread(output_stream.write, audio_chunk)
