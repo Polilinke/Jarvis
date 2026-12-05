@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import asyncio
-import threading\nimport array\nimport math\nimport sys
+import threading
+import array
+import math
+import sys
 
 MODEL_NAME = "gemini-4-live"
 SAMPLE_RATE_IN = 16000
@@ -105,7 +108,15 @@ async def _run_session(client, stop_event, on_status, on_transcript, on_level, t
             await asyncio.gather(receiver, return_exceptions=True)
 
 
-def _rms_level(pcm):\n    samples = array.array('h', pcm)\n    if not samples: return 0.0\n    if sys.byteorder != 'little': samples.byteswap()\n    rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))\n    return min(1.0, rms / 9000.0)\n\n\nasync def _receive(session, output_stream, on_transcript, on_level):
+def _rms_level(pcm):
+    samples = array.array('h', pcm)
+    if not samples: return 0.0
+    if sys.byteorder != 'little': samples.byteswap()
+    rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))
+    return min(1.0, rms / 9000.0)
+
+
+async def _receive(session, output_stream, on_transcript, on_level):
     async for message in session.receive():
         server = message.server_content
         if not server:
@@ -117,4 +128,6 @@ def _rms_level(pcm):\n    samples = array.array('h', pcm)\n    if not samples: r
         if server.model_turn:
             for part in server.model_turn.parts:
                 if part.inline_data and part.inline_data.data:
-                    audio_chunk = part.inline_data.data\n                    on_level('ARCANA', _rms_level(audio_chunk))\n                    await asyncio.to_thread(output_stream.write, audio_chunk)
+                    audio_chunk = part.inline_data.data
+                    on_level('ARCANA', _rms_level(audio_chunk))
+                    await asyncio.to_thread(output_stream.write, audio_chunk)
