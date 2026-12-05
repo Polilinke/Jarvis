@@ -286,10 +286,15 @@ class JarvisApp(tk.Tk):
         tk.Button(dialog,text="SAVE SETTINGS",command=save,bg=FAINT,fg=BRIGHT,relief="flat",font=BOLD,padx=12,pady=8).grid(row=11,column=0,sticky="ew",padx=16,pady=(12,16))
 
     def _open_connections(self):
-        messagebox.showinfo("Connect accounts","Google: Arcana can use official Google sign-in after you add a Desktop OAuth client file from Google Cloud Console. Choose which services you want to connect first.
-
-Instagram: official account access requires a Creator or Business account. Personal accounts can open in your browser, but Meta does not offer personal-account messaging through its official API. Arcana never needs your password.",parent=self)
-
+        dialog=tk.Toplevel(self); dialog.title("Arcana connections"); dialog.configure(bg=BG); dialog.resizable(False,False); dialog.transient(self); dialog.grab_set()
+        tk.Label(dialog,text="GOOGLE",bg=BG,fg=CYAN,font=BOLD).pack(anchor="w",padx=16,pady=(16,4))
+        tk.Label(dialog,text="To link Google data inside Arcana, set up a Desktop OAuth client in Google Cloud and place its file at data/google_client_secret.json. Choose which services to enable first.",bg=BG,fg=WHITE,font=FONT,wraplength=390,justify="left").pack(fill="x",padx=16,pady=(0,8))
+        row=tk.Frame(dialog,bg=BG); row.pack(fill="x",padx=12)
+        for label,url in (("CALENDAR","https://calendar.google.com"),("DRIVE","https://drive.google.com"),("GMAIL","https://mail.google.com")):
+            tk.Button(row,text=label,command=lambda u=url:self._open_url(u),bg=PANEL,fg=CYAN,relief="flat",font=BOLD,padx=9,pady=7).pack(side="left",expand=True,fill="x",padx=4)
+        tk.Label(dialog,text="INSTAGRAM",bg=BG,fg=CYAN,font=BOLD).pack(anchor="w",padx=16,pady=(14,4))
+        tk.Label(dialog,text="Meta’s official API is for Creator and Business accounts. Personal accounts can open in the browser. Arcana never asks you to enter your Instagram password here.",bg=BG,fg=WHITE,font=FONT,wraplength=390,justify="left").pack(fill="x",padx=16,pady=(0,8))
+        tk.Button(dialog,text="OPEN INSTAGRAM",command=lambda:self._open_url("https://www.instagram.com"),bg=PANEL,fg=CYAN,relief="flat",font=BOLD,padx=9,pady=7).pack(fill="x",padx=16,pady=(0,16))
     def _open_url(self, url):
         webbrowser.open_new_tab(url)
 
@@ -542,7 +547,7 @@ Instagram: official account access requires a Creator or Business account. Perso
         except Exception: reply="I couldn't process that request. Check your connection and try again."; exit_flag=False
         self.after(0,self._finish_reply,reply,exit_flag)
     def _finish_reply(self,reply,exit_flag):
-        self._log("ARCANA",reply); self._speak_async(reply); self.busy=False; self.entry.configure(state="normal"); self.entry.focus_set()
+        self._log("ARCANA",reply); self._speak_async(reply); self.busy=False; self.entry.configure(state="normal"); self.entry.focus_set()\n        if self.wake_enabled: self.after(1500,self._start_wake_word)
         if exit_flag:self.after(400,self.close)
 
     def _local_command(self,text):
