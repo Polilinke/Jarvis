@@ -3,7 +3,7 @@ from __future__ import annotations
 import math, os, shutil, subprocess, threading, time, webbrowser, urllib.request, xml.etree.ElementTree as ET, ctypes
 from datetime import datetime
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox, simpledialog, colorchooser
 import psutil
 from dotenv import load_dotenv
 from brain.assistant import Jarvis
@@ -12,9 +12,10 @@ from providers.gemini import GeminiProvider
 from providers.voice import listen_once, speak
 from providers.live_voice import run_live_session
 
-BG = "#020811"; PANEL = "#031522"; EDGE = "#07506a"; CYAN = "#20cfff"
-BRIGHT = "#a8f4ff"; DIM = "#538da4"; FAINT = "#103348"; WHITE = "#d5f7ff"
-GREEN = "#39ffc4"; AMBER = "#ffbf55"
+BG = "#090812"; PANEL = "#141220"; EDGE = "#342a4b"; CYAN = "#b48cff"
+BRIGHT = "#eadfff"; DIM = "#9185a8"; FAINT = "#251d35"; WHITE = "#f4efff"
+GREEN = "#8ce8cf"; AMBER = "#ffc879"
+ACCENT_DEFAULT = CYAN
 FONT = ("Consolas", 9); BOLD = ("Consolas", 9, "bold"); SMALL = ("Consolas", 8)
 
 class JarvisApp(tk.Tk):
@@ -22,17 +23,26 @@ class JarvisApp(tk.Tk):
         super().__init__(); self.assistant=assistant; self.store=store
         self.busy=False; self.listening=False; self.voice_enabled=True; self.live_active=False; self.live_stop_event=None; self.running=True; self.started=time.time(); self.rot=0
         self.news_items=[]; self.reminders=[]; self._reminder_ids=[]; self.anim_phase=0
+        self.input_level=0.0; self.output_level=0.0; self.theme_accent=ACCENT_DEFAULT
+        self.settings_path=os.path.join("data","arcana_settings.json")
+        try:
+            with open(self.settings_path,"r",encoding="utf-8") as sf: self.theme_accent=json.load(sf).get("accent",ACCENT_DEFAULT)
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}",self.theme_accent): self.theme_accent=ACCENT_DEFAULT
+        except (OSError,ValueError,TypeError): self.theme_accent=ACCENT_DEFAULT
+        self._apply_accent(self.theme_accent, persist=False)
         self.is_fullscreen=False; self.windowed_geometry="1440x900"; self._anim_after_id=None
-        self.title("J.A.R.V.I.S. | Command Centre"); self.geometry(self.windowed_geometry); self.minsize(1050,700); self.configure(bg=BG)
+        self.title("Arcana | Voice Companion"); self.geometry(self.windowed_geometry); self.minsize(760,620); self.configure(bg=BG)
+        self.bind("<Configure>", self._responsive_layout)
         self.bind("<F11>", self._fullscreen_key); self.bind("<Escape>", self._escape_fullscreen); self.bind("<Alt-Return>", self._fullscreen_key)
         self.protocol("WM_DELETE_WINDOW", self.close)
         for c in range(12): self.grid_columnconfigure(c, weight=1, uniform="col")
         self.grid_rowconfigure(1, weight=1); self.grid_rowconfigure(2, weight=0)
         psutil.cpu_percent(None)
         self._build_top(); self._build_left(); self._build_centre(); self._build_right(); self._build_bottom()
+        self._responsive_layout()
         self._fetch_news(); self.after(30000, self._refresh_news); self.after(1000, self._check_reminders)
         self._fetch_weather(); self.after(900000, self._weather_refresh_loop)
-        self._log("JARVIS", "Online. Type /help for memory and assistant commands.", GREEN)
+        self._log("ARCANA", "Online. Type /help for memory and assistant commands.", GREEN)
         self._tick(); self._animate()
 
     def panel(self, parent, title, **grid):
@@ -46,7 +56,7 @@ class JarvisApp(tk.Tk):
 
     def _build_top(self):
         top=tk.Frame(self,bg=BG,height=54); top.grid(row=0,column=0,columnspan=12,sticky="ew",padx=14,pady=(8,4)); top.grid_propagate(False)
-        tk.Label(top,text="◉  J A R V I S",bg=BG,fg=BRIGHT,font=("Consolas",17,"bold")).pack(side="left",padx=(4,18))
+        tk.Label(top,text="✦  A R C A N A",bg=BG,fg=BRIGHT,font=("Consolas",17,"bold")).pack(side="left",padx=(4,18))
         self.topdate=tk.Label(top,text="",bg=BG,fg=DIM,font=BOLD); self.topdate.pack(side="left")
         self.topstatus=tk.Label(top,text="●  SYSTEM ONLINE  |  GEMINI LINK",bg=BG,fg=CYAN,font=BOLD); self.topstatus.pack(side="right",padx=(8,4))
         self.fullscreen_btn=tk.Button(top,text="⛶  FULLSCREEN [F11]",command=self.toggle_fullscreen,bg=PANEL,fg=CYAN,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=BOLD,padx=10,pady=5,cursor="hand2")
@@ -79,7 +89,7 @@ class JarvisApp(tk.Tk):
                 self._log("SYSTEM", "Returned to windowed HUD.")
 
     def _build_left(self):
-        nav=tk.Frame(self,bg=BG); nav.grid(row=1,column=0,columnspan=2,sticky="nsew",padx=(14,6),pady=6)
+        nav=tk.Frame(self,bg=BG); self.nav_frame=nav; nav.grid(row=1,column=0,columnspan=2,sticky="nsew",padx=(14,6),pady=6)
         nav.grid_columnconfigure(0,weight=1)
         for label,cmd in [("⌂  HOME",lambda:None),("◎  BROWSER",lambda:webbrowser.open("https://www.google.com")),("▤  FILES",lambda:subprocess.Popen(["explorer.exe"])),("▦  APPS",self._apps),("⚙  TASK MANAGER",lambda:subprocess.Popen(["taskmgr.exe"]))]:
             b=tk.Button(nav,text=label,command=cmd,anchor="w",bg=PANEL,fg=BRIGHT,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=BOLD,padx=12,pady=10,cursor="hand2")
@@ -118,10 +128,10 @@ class JarvisApp(tk.Tk):
         centre.grid_columnconfigure(0,weight=1); centre.grid_rowconfigure(1,weight=1)
         self.reactor=tk.Canvas(centre,bg=BG,highlightthickness=0,height=300); self.reactor.grid(row=0,column=0,sticky="ew")
         self.reactor.bind("<Configure>",lambda e:self._draw_reactor())
-        transcript=self.panel(centre,"JARVIS ACTIVITY / TRANSCRIPT"); transcript.grid(row=1,column=0,sticky="nsew",pady=(3,7))
+        transcript=self.panel(centre,"ARCANA  /  CONVERSATION"); transcript.grid(row=1,column=0,sticky="nsew",pady=(3,7))
         self.log=tk.Text(transcript,bg="#010810",fg=WHITE,insertbackground=CYAN,font=("Consolas",10),relief="flat",wrap="word",height=8)
         self.log.pack(fill="both",expand=True,padx=10,pady=8); self.log.configure(state="disabled")
-        self.log.tag_configure("JARVIS",foreground=GREEN); self.log.tag_configure("YOU",foreground=BRIGHT); self.log.tag_configure("SYSTEM",foreground=DIM)
+        self.log.tag_configure("ARCANA",foreground=GREEN); self.log.tag_configure("JARVIS",foreground=GREEN); self.log.tag_configure("YOU",foreground=BRIGHT); self.log.tag_configure("SYSTEM",foreground=DIM)
         cmd=tk.Frame(centre,bg=PANEL,highlightthickness=1,highlightbackground=EDGE); cmd.grid(row=2,column=0,sticky="ew",pady=(0,2)); cmd.grid_columnconfigure(1,weight=1)
         tk.Label(cmd,text="›",bg=PANEL,fg=CYAN,font=("Consolas",16,"bold")).grid(row=0,column=0,padx=10)
         self.entry=tk.Entry(cmd,bg=PANEL,fg=BRIGHT,insertbackground=CYAN,relief="flat",font=("Consolas",11)); self.entry.grid(row=0,column=1,sticky="ew",pady=12); self.entry.bind("<Return>",lambda e:self.send())
@@ -132,7 +142,7 @@ class JarvisApp(tk.Tk):
         tk.Label(centre,text="LISTEN = offline mic • LIVE TALK = Gemini 4 voice (streams while active)",bg=BG,fg=DIM,font=SMALL).grid(row=3,column=0,sticky="w",pady=5)
 
     def _build_right(self):
-        right=tk.Frame(self,bg=BG); right.grid(row=1,column=9,columnspan=3,sticky="nsew",padx=(6,14),pady=6)
+        right=tk.Frame(self,bg=BG); self.right_frame=right; right.grid(row=1,column=9,columnspan=3,sticky="nsew",padx=(6,14),pady=6)
         clock=self.panel(right,"TIME & DATE"); clock.pack(fill="x",pady=(0,8))
         self.clock=tk.Label(clock,text="--:--:--",bg=PANEL,fg=CYAN,font=("Consolas",27)); self.clock.pack(anchor="w",padx=12,pady=(7,0))
         self.date=tk.Label(clock,text="",bg=PANEL,fg=BRIGHT,font=BOLD); self.date.pack(anchor="w",padx=13,pady=(0,12))
@@ -159,14 +169,47 @@ class JarvisApp(tk.Tk):
         self.reminder_text.pack(fill="x",padx=10,pady=6)
         tk.Button(rem,text="+ ADD REMINDER",command=self._add_reminder,bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,pady=5).pack(fill="x",padx=9,pady=(0,7))
         notes=self.panel(right,"MEMORY / NOTES"); notes.pack(fill="both",expand=True,pady=(7,0))
-        tk.Label(notes,text="Persistent memory is stored locally\nin data/jarvis.db",bg=PANEL,fg=WHITE,font=FONT,justify="left").pack(anchor="w",padx=12,pady=10)
+        tk.Label(notes,text="Persistent memory is stored locally\nin data/arcana memory",bg=PANEL,fg=WHITE,font=FONT,justify="left").pack(anchor="w",padx=12,pady=10)
         tk.Button(notes,text="OPEN MEMORIES",command=lambda:self._quick_send("/memories"),bg=FAINT,fg=BRIGHT,relief="flat",font=BOLD,pady=7).pack(fill="x",padx=10,pady=4)
 
     def _build_bottom(self):
         bottom=tk.Frame(self,bg=BG); bottom.grid(row=2,column=0,columnspan=12,sticky="ew",padx=14,pady=(0,9))
         for label,cmd in [("MEMORIES",lambda:self._quick_send("/memories")),("CLEAR CHAT",lambda:self._quick_send("/clear")),("HELP",lambda:self._quick_send("/help")),("OPEN BROWSER",lambda:webbrowser.open("https://www.google.com")),("EXIT",self.close)]:
             tk.Button(bottom,text=label,command=cmd,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=18,pady=9).pack(side="left",padx=(0,8))
-        tk.Label(bottom,text="JARVIS v2.5  |  LOCAL MEMORY + GEMINI  |  WINDOWS",bg=BG,fg=DIM,font=SMALL).pack(side="right",pady=10)
+        tk.Button(bottom,text="✦  THEME",command=self._choose_accent,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,8))
+        tk.Label(bottom,text="ARCANA  •  VOICE COMPANION  •  GEMINI + LOCAL MEMORY",bg=BG,fg=DIM,font=SMALL).pack(side="right",pady=10)
+
+    def _responsive_layout(self, event=None):
+        if event is not None and event.widget is not self: return
+        width=self.winfo_width()
+        if width < 1120:
+            self.grid_columnconfigure(0,weight=0,minsize=175); self.grid_columnconfigure(1,weight=0,minsize=0)
+            for c in range(2,9): self.grid_columnconfigure(c,weight=1,uniform="col")
+            self.grid_columnconfigure(9,weight=0,minsize=225)
+            for c in range(10,12): self.grid_columnconfigure(c,weight=0,minsize=0)
+        else:
+            for c in range(12): self.grid_columnconfigure(c,weight=1,uniform="col",minsize=0)
+
+    @staticmethod
+    def _hex_mix(color, mix):
+        rgb=[int(color.lstrip("#")[i:i+2],16) for i in (0,2,4)]
+        return "#" + "".join(f"{round(ch+(255-ch)*mix):02x}" for ch in rgb)
+
+    def _apply_accent(self, color, persist=True):
+        global CYAN, BRIGHT, FAINT
+        self.theme_accent=color; CYAN=color; BRIGHT=self._hex_mix(color,.34); FAINT=self._hex_mix(color,.83)
+        if persist:
+            os.makedirs(os.path.dirname(self.settings_path),exist_ok=True)
+            with open(self.settings_path,"w",encoding="utf-8") as sf: json.dump({"accent":color},sf)
+        self.configure(bg=BG)
+        try:
+            self.log.tag_configure("ARCANA",foreground=GREEN); self.log.tag_configure("JARVIS",foreground=GREEN); self.log.configure(insertbackground=CYAN)
+        except (AttributeError,tk.TclError): pass
+        self._draw_reactor()
+
+    def _choose_accent(self):
+        chosen=colorchooser.askcolor(color=self.theme_accent,title="Choose Arcana accent color",parent=self)[1]
+        if chosen: self._apply_accent(chosen); self._log("SYSTEM","Arcana color updated.")
 
     def _add_bounce(self, button):
         # Small hover lift gives buttons a responsive, bouncy HUD feel.
@@ -281,62 +324,33 @@ class JarvisApp(tk.Tk):
         now=time.time(); due=[r for r in self.reminders if r["due"]<=now]
         self.reminders=[r for r in self.reminders if r["due"]>now]
         for reminder in due:
-            messagebox.showinfo("JARVIS Reminder",reminder["title"])
+            messagebox.showinfo("Arcana Reminder",reminder["title"])
             self._log("SYSTEM","Reminder: "+reminder["title"])
         self._update_reminder_label()
         self.after(1000,self._check_reminders)
 
     def _draw_reactor(self):
-        c=self.reactor; c.delete("all"); w=c.winfo_width() or 700; h=c.winfo_height() or 300; x=w/2; y=h/2+4
-        # Layered HUD grid, moving scan lines, corner brackets and drifting particles.
-        for gx in range(20, max(21, int(w)), 42):
-            c.create_line(gx, 8, gx, h-8, fill="#04131f", width=1)
-        for gy in range(12, max(13, int(h)), 32):
-            c.create_line(8, gy, w-8, gy, fill="#04131f", width=1)
-        for j in range(7):
-            yy=(self.anim_phase*1.8+j*47)%(h+24)-12
-            c.create_line(12,yy,w-12,yy,fill="#082334" if j==0 else "#061a28",width=2 if j==0 else 1)
-        # Corner targeting brackets add a more technical, non-ring visual language.
-        arm=22; margin=15
-        for sx,sy,dx,dy in [(margin,margin,1,1),(w-margin,margin,-1,1),(margin,h-margin,1,-1),(w-margin,h-margin,-1,-1)]:
-            c.create_line(sx,sy,sx+arm*dx,sy,fill=EDGE,width=2); c.create_line(sx,sy,sx,sy+arm*dy,fill=EDGE,width=2)
-        for i in range(36):
-            px=(i*83+self.anim_phase*(1.4+(i%3)*.25))%(max(1,w-24))+12
-            py=(i*37+math.sin((self.anim_phase+i*17)/23)*23)%(max(1,h-20))+10
-            rr=1+(i%3==0)
-            c.create_oval(px-rr,py-rr,px+rr,py+rr,fill=EDGE if i%4 else CYAN,outline="")
-        # Small side telemetry pulses move independently of the reactor.
-        for side_x, direction in [(x-205,1),(x+205,-1)]:
-            for k in range(9):
-                level=5+abs(math.sin(self.anim_phase/6+k*.8+(0 if direction==1 else 1.7)))*18
-                yy=y-72+k*18
-                c.create_line(side_x,yy,side_x+direction*level,yy,fill=CYAN if k%3==0 else EDGE,width=2)
-        pulse=4+2.5*(1+math.sin(self.anim_phase/7))/2
-        halo=136+3*math.sin(self.anim_phase/9)
-        c.create_oval(x-halo,y-halo,x+halo,y+halo,outline="#08283a",width=1)
-        for r,col,width in [(112,FAINT,1),(98,EDGE,1),(83,CYAN,2),(70,FAINT,1),(57,EDGE,2)]: c.create_oval(x-r,y-r,x+r,y+r,outline=col,width=width)
-        for i in range(48):
-            a=math.radians(i*7.5+self.rot); r1,r2=118,126 if i%3 else 132
-            c.create_line(x+r1*math.cos(a),y+r1*math.sin(a),x+r2*math.cos(a),y+r2*math.sin(a),fill=CYAN if i%3==0 else FAINT,width=2 if i%3==0 else 1)
-        for start,extent,col in [(self.rot*1.3,90,CYAN),(self.rot*-1.8,145,BRIGHT),(self.rot*2.1,55,EDGE)]: c.create_arc(x-88,y-88,x+88,y+88,start=start,extent=extent,style="arc",outline=col,width=3)
-        # Orbiting nodes and a breathing centre pulse.
-        for i in range(4):
-            a=math.radians(self.rot*(1 if i%2==0 else -1)*1.6+i*90)
-            rr=72 if i%2==0 else 103; nx=x+rr*math.cos(a); ny=y+rr*math.sin(a)
-            c.create_oval(nx-4,ny-4,nx+4,ny+4,fill=CYAN if i%2==0 else GREEN,outline="")
-        c.create_oval(x-pulse-4,y-pulse-4,x+pulse+4,y+pulse+4,outline=EDGE,width=2)
-        c.create_oval(x-pulse,y-pulse,x+pulse,y+pulse,fill=BRIGHT,outline="")
-        c.create_text(x,y-25,text="J A R V I S",fill=BRIGHT,font=("Consolas",19,"bold")); c.create_text(x,y+12,text="THINKING" if self.busy else "ONLINE",fill=AMBER if self.busy else CYAN,font=BOLD)
-        # Reactive equalizer bars, continuously bouncing along the base.
-        base=y+126
-        for i in range(41):
-            bh=4+abs(math.sin(self.anim_phase/5+i*.57))*((12 if self.busy else 8)+(i%4)*2)
-            bx=x-164+i*8
-            c.create_line(bx,base-bh,bx,base,fill=CYAN if i%4==0 else EDGE,width=2)
-        c.create_text(x,y+151,text="PERSONAL AI  •  SYSTEMS NOMINAL",fill=DIM,font=SMALL)
+        c=self.reactor; c.delete("all"); w=c.winfo_width() or 700; h=c.winfo_height() or 300
+        x=w/2; y=max(110,h*.46); scale=min(1.0,max(.55,(min(w,h*2)-40)/330))
+        mic=max(self.input_level,.22 if self.listening else 0.0); voice=max(self.output_level,.20 if self.busy and self.voice_enabled else 0.0)
+        if self.live_active and mic<.025 and voice<.025: mic=.035+abs(math.sin(self.anim_phase/9))*.035
+        for i in range(46):
+            px=(i*97+23)%max(1,w); py=(i*53+13)%max(1,int(h*.82)); c.create_oval(px,py,px+2,py+2,fill=EDGE,outline="")
+        rings=[(65+mic*34,CYAN,2+int(mic*3)),(91+voice*35,GREEN,2+int(voice*3)),(119+abs(math.sin(self.anim_phase/15))*4,EDGE,1)]
+        for i,(radius,color,width) in enumerate(rings):
+            r=radius*scale; wobble=math.sin(self.anim_phase/8+i*1.8)*(3+mic*7+voice*7)*scale
+            c.create_oval(x-r-wobble,y-r-wobble,x+r+wobble,y+r+wobble,outline=color,width=width)
+            c.create_arc(x-r-4,y-r-4,x+r+4,y+r+4,start=(self.rot*(1 if i!=1 else -1)+i*105)%360,extent=70+min(100,int((mic+voice)*110)),style="arc",outline=color,width=2)
+        core=31*scale+min(19,(mic+voice)*18)*scale; c.create_oval(x-core,y-core,x+core,y+core,fill=PANEL,outline=CYAN,width=2)
+        c.create_text(x,y-2,text="✦",fill=BRIGHT,font=("Segoe UI Symbol",int(25*scale),"bold"))
+        c.create_text(x,y+65*scale,text="YOU  •  LIVE MIC",fill=CYAN,font=("Consolas",8,"bold"))
+        c.create_text(x,y+91*scale,text="ARCANA  •  VOICE",fill=GREEN,font=("Consolas",8,"bold"))
+        state="LISTENING TO YOU" if (self.live_active or self.listening) else ("SPEAKING" if self.busy and self.voice_enabled else ("THINKING" if self.busy else "READY"))
+        c.create_text(x,y-148*scale,text=state,fill=AMBER if self.busy else BRIGHT,font=("Consolas",10,"bold"))
+        c.create_text(x,y+137*scale,text="YOUR COLOR  •  YOUR VOICE  •  YOUR SPACE",fill=DIM,font=SMALL)
 
     def _log(self,who,text,color=None):
-        self.log.configure(state="normal"); self.log.insert("end",f"[{datetime.now():%H:%M:%S}] {who}\n{text}\n\n",who if who in ("JARVIS","YOU","SYSTEM") else "SYSTEM"); self.log.configure(state="disabled"); self.log.see("end")
+        self.log.configure(state="normal"); self.log.insert("end",f"[{datetime.now():%H:%M:%S}] {who}\n{text}\n\n",who if who in ("ARCANA","JARVIS","YOU","SYSTEM") else "SYSTEM"); self.log.configure(state="disabled"); self.log.see("end")
 
     def listen(self):
         if self.busy or self.listening or self.live_active:
@@ -395,12 +409,17 @@ class JarvisApp(tk.Tk):
                 self.assistant.provider.client,
                 stop_event,
                 lambda text:self.after(0,self._log,"SYSTEM",text),
-                lambda who,text:self.after(0,self._log,who,text),
+                lambda who,text:self.after(0,self._log,"ARCANA" if who=="JARVIS" else who,text),
+                lambda speaker,level:self.after(0,self._set_voice_level,speaker,level),
             )
         except Exception as exc:
             error=str(exc)
         if self.running:
             self.after(0,self._finish_live_voice,error)
+
+    def _set_voice_level(self,speaker,level):
+        if speaker=="YOU": self.input_level=max(0.0,min(1.0,float(level)))
+        else: self.output_level=max(0.0,min(1.0,float(level)))
 
     def _finish_live_voice(self,error):
         self.live_active=False
@@ -434,7 +453,7 @@ class JarvisApp(tk.Tk):
         self.entry.delete(0,"end")
         local=self._local_command(text)
         if local is not None:
-            self._log("YOU",text); self._log("JARVIS",local); self._speak_async(local); return
+            self._log("YOU",text); self._log("ARCANA",local); self._speak_async(local); return
         self.busy=True; self._log("YOU",text); self.entry.configure(state="disabled")
         threading.Thread(target=self._reply,args=(text,),daemon=True).start()
 
@@ -443,7 +462,7 @@ class JarvisApp(tk.Tk):
         except Exception: reply="I couldn't process that request. Check your connection and try again."; exit_flag=False
         self.after(0,self._finish_reply,reply,exit_flag)
     def _finish_reply(self,reply,exit_flag):
-        self._log("JARVIS",reply); self._speak_async(reply); self.busy=False; self.entry.configure(state="normal"); self.entry.focus_set()
+        self._log("ARCANA",reply); self._speak_async(reply); self.busy=False; self.entry.configure(state="normal"); self.entry.focus_set()
         if exit_flag:self.after(400,self.close)
 
     def _local_command(self,text):
@@ -485,14 +504,14 @@ class JarvisApp(tk.Tk):
         self.after(1000,self._tick)
     def _animate(self):
         if not self.running:return
-        self.rot=(self.rot+3)%360; self.anim_phase=(self.anim_phase+1)%10000; self._draw_reactor(); self._anim_after_id=self.after(55,self._animate)
+        self.rot=(self.rot+3)%360; self.anim_phase=(self.anim_phase+1)%10000; self.input_level*=.78; self.output_level*=.78; self._draw_reactor(); self._anim_after_id=self.after(55,self._animate)
     def close(self):
         if self.live_active:
             self.live_stop_event.set()
             self.after(250,self.close)
             return
         if self.busy or self.listening:
-            messagebox.showinfo("JARVIS","Wait for the current reply or microphone to finish before closing."); return
+            messagebox.showinfo("Arcana","Wait for the current reply or microphone to finish before closing."); return
         self.running=False
         if self._anim_after_id is not None:
             try:self.after_cancel(self._anim_after_id)
@@ -503,6 +522,6 @@ class JarvisApp(tk.Tk):
 def main():
     load_dotenv(); key=os.getenv("GEMINI_API_KEY")
     if not key:
-        root=tk.Tk(); root.withdraw(); messagebox.showerror("JARVIS","GEMINI_API_KEY is missing. Add it to .env."); root.destroy(); return
+        root=tk.Tk(); root.withdraw(); messagebox.showerror("Arcana","GEMINI_API_KEY is missing. Add it to .env."); root.destroy(); return
     os.makedirs("data",exist_ok=True); store=MemoryStore("data/jarvis.db"); app=JarvisApp(Jarvis(GeminiProvider(key),store),store); app.mainloop()
 if __name__=="__main__": main()
