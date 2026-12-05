@@ -17,6 +17,8 @@ def _run_powershell(script: str, timeout: int = 40) -> str:
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode:
+        if result.returncode == 3:
+            raise RuntimeError("I didn't hear a phrase. Press Listen and try again.")
         details = (result.stderr or result.stdout or "Windows speech service returned an error.").strip()
         raise RuntimeError(details[-1200:])
     return result.stdout.strip()
@@ -41,12 +43,7 @@ finally {
     $recognizer.Dispose()
 }
 """
-    try:
-        return _run_powershell(script, timeout=40)
-    except subprocess.CalledProcessError as exc:
-        if exc.returncode == 3:
-            raise RuntimeError("I didn't hear a phrase. Press Listen and try again.") from None
-        raise
+    return _run_powershell(script, timeout=40)
 
 
 def speak(text: str) -> None:
