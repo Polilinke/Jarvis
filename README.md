@@ -1,4 +1,4 @@
-# JARVIS
+# Arcana
 
 A Gemini-powered terminal assistant with local, persistent memory.
 
@@ -18,7 +18,7 @@ Click **LISTEN** for offline push-to-talk transcription; recognized text is
 sent as a normal Gemini chat message. Click **VOICE ON** to mute or unmute
 Windows spoken replies to typed chat.
 
-Click **LIVE TALK** for a real-time spoken conversation with Gemini 4 Live.
+Click **LIVE TALK** for a real-time spoken conversation with Gemini 4 Live. The animated voice rings respond separately to microphone input and Arcana’s speech. Use **THEME** at the bottom of the window to choose and save an accent color.
 While this mode is active, microphone audio streams to Google and spoken replies
 play through your default audio output. It uses medium background reasoning.
 Click **LIVE STOP** to end the session. The default Windows microphone must be
@@ -31,9 +31,9 @@ context; use `/forget <number>` to delete a saved long-term note.
 
 ## Privacy
 
-JARVIS stores its database locally. Typed chat sends your text, recent
+Arcana stores its database locally. Typed chat sends your text, recent
 conversation history, and relevant saved memories to Gemini. **LISTEN** captures
 audio only after you press it; Vosk transcribes locally and sends only the
 recognized text. **LIVE TALK** streams microphone audio to Google while active
-and does not save audio in JARVIS. Spoken typed-chat replies use the default
+and does not save audio in Arcana. Spoken typed-chat replies use the default
 Windows text-to-speech voice.
