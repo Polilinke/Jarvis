@@ -313,7 +313,7 @@ class JarvisApp(tk.Tk):
             from providers.google_services import connect,get_service_data
             credentials=connect(services)
             summary=get_service_data(credentials,services)
-            result="Google connected.\\n\\n"+"\\n".join(summary or ["No items to show yet."])
+            result="Google connected.\n\n"+"\n".join(summary or ["No items to show yet."])
             error=None
         except Exception as exc:
             result=""; error=str(exc)
