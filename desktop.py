@@ -1,6 +1,6 @@
 """JARVIS command-centre HUD. Tkinter UI with Gemini and local memory."""
 from __future__ import annotations
-import math, os, shutil, subprocess, threading, time, webbrowser, urllib.request, xml.etree.ElementTree as ET, ctypes
+import math, os, re, json, shutil, subprocess, threading, time, webbrowser, urllib.request, xml.etree.ElementTree as ET, ctypes
 from datetime import datetime
 import tkinter as tk
 from tkinter import messagebox, simpledialog, colorchooser
