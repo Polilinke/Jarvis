@@ -138,16 +138,19 @@ def listen_for_wake_word(stop_event: threading.Event, on_wake) -> None:
     except OSError as exc:
         raise RuntimeError(f"Couldn't open the microphone: {exc}") from exc
 
-def speak(text: str) -> None:
+def speak(text: str, voice_name: str = "", rate: int = 0, volume: int = 100) -> None:
     """Speak a response aloud using the default installed Windows voice."""
     if not text.strip():
         return
     encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    voice_encoded = base64.b64encode(voice_name.encode("utf-8")).decode("ascii")
     script = (
         "Add-Type -AssemblyName System.Speech; "
         "$speaker = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
         "try { "
-        "$speaker.Volume = 100; $speaker.Rate = 0; "
+        f"$speaker.Volume = {max(0, min(100, int(volume)))}; $speaker.Rate = {max(-10, min(10, int(rate)))}; "
+        f"$voice = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{voice_encoded}')); "
+        "if ($voice) { try { $speaker.SelectVoice($voice) } catch {} }; "
         f"$message = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}')); "
         "$speaker.Speak($message) "
         "} finally { $speaker.Dispose() }"
