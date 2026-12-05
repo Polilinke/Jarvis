@@ -14,11 +14,16 @@ A Gemini-powered terminal assistant with local, persistent memory.
 Run `venv\\Scripts\\python.exe desktop.py` from this folder to open the native
 desktop chat window. It uses the same local memory database as the terminal app.
 
-Click **LISTEN** and speak one command or question; JARVIS transcribes it into
-the chat and sends it. Click **VOICE ON** to mute or unmute spoken replies.
-Voice input uses the default Windows microphone and an offline English speech
-model. Microphone access must be enabled in Windows. The first use downloads
-the speech model (about 36 MB) into `data/`.
+Click **LISTEN** for offline push-to-talk transcription; recognized text is
+sent as a normal Gemini chat message. Click **VOICE ON** to mute or unmute
+Windows spoken replies to typed chat.
+
+Click **LIVE TALK** for a real-time spoken conversation with Gemini 4 Live.
+While this mode is active, microphone audio streams to Google and spoken replies
+play through your default audio output. It uses medium background reasoning.
+Click **LIVE STOP** to end the session. The default Windows microphone must be
+available. First use of LISTEN downloads an offline English speech model
+(about 36 MB) into data/.
 
 Conversation history and long-term notes are stored locally in `data/jarvis.db`.
 Use `/help` in the app for memory controls. `/clear` only removes conversation
@@ -26,8 +31,9 @@ context; use `/forget <number>` to delete a saved long-term note.
 
 ## Privacy
 
-JARVIS stores its database locally. When you send a message, it sends your text,
-recent conversation history, and relevant saved memories to Gemini to generate
-replies. Voice input is only captured after you press **LISTEN**. Audio is transcribed
-on your computer with Vosk and only the recognized text is sent to Gemini like
-a typed message. Spoken replies use the default Windows text-to-speech voice.
+JARVIS stores its database locally. Typed chat sends your text, recent
+conversation history, and relevant saved memories to Gemini. **LISTEN** captures
+audio only after you press it; Vosk transcribes locally and sends only the
+recognized text. **LIVE TALK** streams microphone audio to Google while active
+and does not save audio in JARVIS. Spoken typed-chat replies use the default
+Windows text-to-speech voice.
