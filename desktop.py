@@ -246,7 +246,7 @@ class JarvisApp(tk.Tk):
         self.wake_button.configure(text="WAKE WORD ON" if self.wake_enabled else "WAKE WORD OFF",fg=GREEN if self.wake_enabled else BRIGHT)
 
     def _start_wake_word(self):
-        if not self.wake_enabled or self.wake_active or self.busy or self.listening or self.live_active: return
+        if not self.wake_enabled or self.wake_active or self.busy or self.listening or self.live_active: return\n        if self.speaking:\n            self.after(1200,self._start_wake_word); return
         self.wake_active=True; self.wake_stop_event=threading.Event()
         self._log("SYSTEM","Wake word on. Say “Hey Arcana” to start; listening stays on this PC.")
         threading.Thread(target=self._wake_word_worker,args=(self.wake_stop_event,),daemon=True).start()
