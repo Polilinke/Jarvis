@@ -1,4 +1,4 @@
-"""JARVIS command-centre HUD. Tkinter UI with Gemini and local memory."""
+"""Arcana voice companion desktop UI with Gemini and local memory."""
 from __future__ import annotations
 import math, os, re, json, shutil, subprocess, threading, time, webbrowser, urllib.request, xml.etree.ElementTree as ET, ctypes
 from datetime import datetime
@@ -28,7 +28,7 @@ class JarvisApp(tk.Tk):
         try:
             with open(self.settings_path,"r",encoding="utf-8") as sf: self.theme_accent=json.load(sf).get("accent",ACCENT_DEFAULT)
             if not re.fullmatch(r"#[0-9a-fA-F]{6}",self.theme_accent): self.theme_accent=ACCENT_DEFAULT
-        except (OSError,ValueError,TypeError): self.theme_accent=ACCENT_DEFAULT
+        except (OSError,ValueError,TypeError,AttributeError): self.theme_accent=ACCENT_DEFAULT
         self._apply_accent(self.theme_accent, persist=False)
         self.is_fullscreen=False; self.windowed_geometry="1440x900"; self._anim_after_id=None
         self.title("Arcana | Voice Companion"); self.geometry(self.windowed_geometry); self.minsize(760,620); self.configure(bg=BG)
