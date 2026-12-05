@@ -287,14 +287,46 @@ class JarvisApp(tk.Tk):
 
     def _open_connections(self):
         dialog=tk.Toplevel(self); dialog.title("Arcana connections"); dialog.configure(bg=BG); dialog.resizable(False,False); dialog.transient(self); dialog.grab_set()
-        tk.Label(dialog,text="GOOGLE",bg=BG,fg=CYAN,font=BOLD).pack(anchor="w",padx=16,pady=(16,4))
-        tk.Label(dialog,text="To link Google data inside Arcana, set up a Desktop OAuth client in Google Cloud and place its file at data/google_client_secret.json. Choose which services to enable first.",bg=BG,fg=WHITE,font=FONT,wraplength=390,justify="left").pack(fill="x",padx=16,pady=(0,8))
-        row=tk.Frame(dialog,bg=BG); row.pack(fill="x",padx=12)
-        for label,url in (("CALENDAR","https://calendar.google.com"),("DRIVE","https://drive.google.com"),("GMAIL","https://mail.google.com")):
-            tk.Button(row,text=label,command=lambda u=url:self._open_url(u),bg=PANEL,fg=CYAN,relief="flat",font=BOLD,padx=9,pady=7).pack(side="left",expand=True,fill="x",padx=4)
-        tk.Label(dialog,text="INSTAGRAM",bg=BG,fg=CYAN,font=BOLD).pack(anchor="w",padx=16,pady=(14,4))
-        tk.Label(dialog,text="Meta’s official API is for Creator and Business accounts. Personal accounts can open in the browser. Arcana never asks you to enter your Instagram password here.",bg=BG,fg=WHITE,font=FONT,wraplength=390,justify="left").pack(fill="x",padx=16,pady=(0,8))
+        tk.Label(dialog,text="GOOGLE SERVICES",bg=BG,fg=CYAN,font=BOLD).pack(anchor="w",padx=16,pady=(16,4))
+        tk.Label(dialog,text="Connect through Google’s sign-in page. Arcana never receives your password. It requests read-only access for the services you select.",bg=BG,fg=WHITE,font=FONT,wraplength=420,justify="left").pack(fill="x",padx=16,pady=(0,8))
+        saved=set(self.settings_data.get("google_services",["calendar","drive"]))
+        selected={name:tk.BooleanVar(value=name in saved) for name in ("calendar","drive","gmail")}
+        ttk.Checkbutton(dialog,text="Google Calendar — view upcoming events",variable=selected["calendar"]).pack(anchor="w",padx=16,pady=2)
+        ttk.Checkbutton(dialog,text="Google Drive — list recent file names",variable=selected["drive"]).pack(anchor="w",padx=16,pady=2)
+        ttk.Checkbutton(dialog,text="Gmail — read recent message headers (more sensitive)",variable=selected["gmail"]).pack(anchor="w",padx=16,pady=2)
+        tk.Label(dialog,text="Setup: create a Desktop OAuth client in Google Cloud, enable the selected APIs, and save its JSON as data/google_client_secret.json. Tokens stay on this PC in data/google_token.json.",bg=BG,fg=DIM,font=SMALL,wraplength=420,justify="left").pack(fill="x",padx=16,pady=(8,8))
+        tk.Button(dialog,text="CONNECT GOOGLE",command=lambda:self._connect_google([key for key,var in selected.items() if var.get()]),bg=FAINT,fg=BRIGHT,relief="flat",font=BOLD,padx=12,pady=8).pack(fill="x",padx=16,pady=(0,12))
+        tk.Label(dialog,text="INSTAGRAM",bg=BG,fg=CYAN,font=BOLD).pack(anchor="w",padx=16,pady=(4,4))
+        tk.Label(dialog,text="Meta’s official API is for Creator and Business accounts. Personal accounts can open in a browser. Arcana never asks for your Instagram password.",bg=BG,fg=WHITE,font=FONT,wraplength=420,justify="left").pack(fill="x",padx=16,pady=(0,8))
         tk.Button(dialog,text="OPEN INSTAGRAM",command=lambda:self._open_url("https://www.instagram.com"),bg=PANEL,fg=CYAN,relief="flat",font=BOLD,padx=9,pady=7).pack(fill="x",padx=16,pady=(0,16))
+
+    def _connect_google(self,services):
+        if not services:
+            messagebox.showinfo("Google services","Choose at least one service to connect.",parent=self); return
+        if "gmail" in services and not messagebox.askyesno("Gmail permission","Arcana will read the headers of up to five recent messages. Continue to Google’s consent screen?",parent=self): return
+        self.settings_data["google_services"]=services; self._save_settings()
+        self._log("SYSTEM","Opening Google’s sign-in flow…")
+        threading.Thread(target=self._connect_google_worker,args=(services,),daemon=True).start()
+
+    def _connect_google_worker(self,services):
+        try:
+            from providers.google_services import connect,get_service_data
+            credentials=connect(services)
+            summary=get_service_data(credentials,services)
+            result="Google connected.\\n\\n"+"\\n".join(summary or ["No items to show yet."])
+            error=None
+        except Exception as exc:
+            result=""; error=str(exc)
+        if self.running: self.after(0,self._show_google_result,result,error)
+
+    def _show_google_result(self,result,error):
+        if error:
+            self._log("SYSTEM","Google connection: "+error)
+            messagebox.showerror("Google connection",error,parent=self)
+        else:
+            self._log("SYSTEM","Google services connected.")
+            messagebox.showinfo("Google services",result,parent=self)
+
     def _open_url(self, url):
         webbrowser.open_new_tab(url)
 
