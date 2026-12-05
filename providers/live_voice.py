@@ -1,8 +1,8 @@
-"""Full-duplex Gemini 4 Live voice conversations for JARVIS."""
+"""Full-duplex Gemini 4 Live voice conversations for Arcana."""
 from __future__ import annotations
 
 import asyncio
-import threading
+import threading\nimport array\nimport math\nimport sys
 
 MODEL_NAME = "gemini-4-live"
 SAMPLE_RATE_IN = 16000
@@ -10,7 +10,7 @@ SAMPLE_RATE_OUT = 24000
 CHUNK_FRAMES = 1024
 
 
-def run_live_session(client, stop_event: threading.Event, on_status, on_transcript) -> None:
+def run_live_session(client, stop_event: threading.Event, on_status, on_transcript, on_level=None) -> None:
     """Stream microphone audio to Gemini Live and play its audio replies."""
     try:
         import pyaudio
@@ -54,7 +54,7 @@ def run_live_session(client, stop_event: threading.Event, on_status, on_transcri
         audio.terminate()
 
 
-async def _run_session(client, stop_event, on_status, on_transcript, types, input_stream, output_stream):
+async def _run_session(client, stop_event, on_status, on_transcript, on_level, types, input_stream, output_stream):
     config = {
         "response_modalities": ["AUDIO"],
         "thinking_config": {"thinking_level": "medium"},
@@ -76,7 +76,7 @@ async def _run_session(client, stop_event, on_status, on_transcript, types, inpu
     on_status("Connecting to Gemini 4 Live…")
     async with client.aio.live.connect(model=MODEL_NAME, config=config) as session:
         on_status("Gemini 4 Live connected. Speak naturally; audio is streaming.")
-        receiver = asyncio.create_task(_receive(session, output_stream, on_transcript))
+        receiver = asyncio.create_task(_receive(session, output_stream, on_transcript, on_level))
         try:
             while not stop_event.is_set():
                 if receiver.done():
@@ -105,7 +105,7 @@ async def _run_session(client, stop_event, on_status, on_transcript, types, inpu
             await asyncio.gather(receiver, return_exceptions=True)
 
 
-async def _receive(session, output_stream, on_transcript):
+def _rms_level(pcm):\n    samples = array.array('h', pcm)\n    if not samples: return 0.0\n    if sys.byteorder != 'little': samples.byteswap()\n    rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))\n    return min(1.0, rms / 9000.0)\n\n\nasync def _receive(session, output_stream, on_transcript, on_level):
     async for message in session.receive():
         server = message.server_content
         if not server:
@@ -113,8 +113,8 @@ async def _receive(session, output_stream, on_transcript):
         if server.input_transcription and server.input_transcription.text:
             on_transcript("YOU", server.input_transcription.text)
         if server.output_transcription and server.output_transcription.text:
-            on_transcript("JARVIS", server.output_transcription.text)
+            on_transcript("ARCANA", server.output_transcription.text)
         if server.model_turn:
             for part in server.model_turn.parts:
                 if part.inline_data and part.inline_data.data:
-                    await asyncio.to_thread(output_stream.write, part.inline_data.data)
+                    audio_chunk = part.inline_data.data\n                    on_level('ARCANA', _rms_level(audio_chunk))\n                    await asyncio.to_thread(output_stream.write, audio_chunk)
