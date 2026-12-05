@@ -29,7 +29,7 @@ Conversation history and long-term notes are stored locally in `data/jarvis.db`.
 Use `/help` in the app for memory controls. `/clear` only removes conversation
 context; use `/forget <number>` to delete a saved long-term note.
 
-## Account connections\n\nThe **CONNECTIONS** panel opens Google Calendar, Drive, Gmail, and Instagram in your browser. Linking Google data directly inside Arcana still requires a Desktop OAuth client from Google Cloud Console at `data/google_client_secret.json`, plus choosing the services and permissions you want. Do not commit OAuth files or tokens. Meta’s official Instagram API supports Creator and Business accounts; personal-account access is limited to opening Instagram in a browser.\n\n## Privacy
+## Account connections\n\nThe **CONNECTIONS** panel can sign in to Google with read-only access for Calendar, Drive file names, and optionally recent Gmail headers. You must create a Desktop OAuth client, enable the selected Google APIs, and save its JSON as `data/google_client_secret.json`. Arcana stores the OAuth token in ignored local `data/google_token.json`; never share or commit these files. See [Google’s desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app). The Instagram button opens Instagram in your browser. Meta’s official API supports Creator and Business accounts, not personal-account messaging; Arcana’s Meta sign-in still needs the account type and app credentials.\n\n## Privacy
 
 Arcana stores its database locally. Typed chat sends your text, recent
 conversation history, and relevant saved memories to Gemini. **LISTEN** captures
