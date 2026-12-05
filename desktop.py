@@ -341,7 +341,7 @@ class JarvisApp(tk.Tk):
             return
         self.listening=True
         self.listen_button.configure(text="LISTENING…",state="disabled")
-        self._log("SYSTEM","Listening for one phrase. Speak now.")
+        self._log("SYSTEM","Listening. First use downloads a 36 MB offline speech model.")
         threading.Thread(target=self._listen_for_command,daemon=True).start()
 
     def _listen_for_command(self):
