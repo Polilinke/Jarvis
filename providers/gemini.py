@@ -1,0 +1,40 @@
+"""Gemini API adapter, isolated from the rest of the assistant."""
+
+from __future__ import annotations
+
+from google import genai
+
+from memory.store import Memory
+
+
+class GeminiProvider:
+    def __init__(self, api_key: str, model_name: str = "gemini-2.5-flash") -> None:
+        self.client = genai.Client(api_key=api_key)
+        self.model_name = model_name
+
+    def reply(
+        self,
+        message: str,
+        history: list[tuple[str, str]],
+        memories: list[Memory],
+    ) -> str:
+        memory_text = "\n".join(f"- {memory.content}" for memory in memories) or "(none)"
+        history_text = "\n".join(f"{role.title()}: {content}" for role, content in history) or "(none)"
+        prompt = f"""You are JARVIS, a helpful, concise personal terminal assistant.
+Use the supplied local memories only when relevant. Do not claim to remember
+anything that is not in them. You do not have abilities to access the user's
+computer, files, or internet unless they explicitly give you tool results.
+
+Relevant long-term memories:
+{memory_text}
+
+Recent conversation:
+{history_text}
+
+User: {message}
+JARVIS:"""
+        response = self.client.models.generate_content(
+            model=self.model_name,
+            contents=prompt,
+        )
+        return (response.text or "I didn't receive a usable response.").strip()

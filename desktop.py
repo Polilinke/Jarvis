@@ -1,0 +1,409 @@
+"""JARVIS command-centre HUD. Tkinter UI with Gemini and local memory."""
+from __future__ import annotations
+import math, os, shutil, subprocess, threading, time, webbrowser, urllib.request, xml.etree.ElementTree as ET, ctypes
+from datetime import datetime
+import tkinter as tk
+from tkinter import messagebox, simpledialog
+import psutil
+from dotenv import load_dotenv
+from brain.assistant import Jarvis
+from memory.store import MemoryStore
+from providers.gemini import GeminiProvider
+
+BG = "#020811"; PANEL = "#031522"; EDGE = "#07506a"; CYAN = "#20cfff"
+BRIGHT = "#a8f4ff"; DIM = "#538da4"; FAINT = "#103348"; WHITE = "#d5f7ff"
+GREEN = "#39ffc4"; AMBER = "#ffbf55"
+FONT = ("Consolas", 9); BOLD = ("Consolas", 9, "bold"); SMALL = ("Consolas", 8)
+
+class JarvisApp(tk.Tk):
+    def __init__(self, assistant: Jarvis, store: MemoryStore):
+        super().__init__(); self.assistant=assistant; self.store=store
+        self.busy=False; self.running=True; self.started=time.time(); self.rot=0
+        self.news_items=[]; self.reminders=[]; self._reminder_ids=[]; self.anim_phase=0
+        self.is_fullscreen=False; self.windowed_geometry="1440x900"; self._anim_after_id=None
+        self.title("J.A.R.V.I.S. | Command Centre"); self.geometry(self.windowed_geometry); self.minsize(1050,700); self.configure(bg=BG)
+        self.bind("<F11>", self._fullscreen_key); self.bind("<Escape>", self._escape_fullscreen); self.bind("<Alt-Return>", self._fullscreen_key)
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        for c in range(12): self.grid_columnconfigure(c, weight=1, uniform="col")
+        self.grid_rowconfigure(1, weight=1); self.grid_rowconfigure(2, weight=0)
+        psutil.cpu_percent(None)
+        self._build_top(); self._build_left(); self._build_centre(); self._build_right(); self._build_bottom()
+        self._fetch_news(); self.after(30000, self._refresh_news); self.after(1000, self._check_reminders)
+        self._fetch_weather(); self.after(900000, self._weather_refresh_loop)
+        self._log("JARVIS", "Online. Type /help for memory and assistant commands.", GREEN)
+        self._tick(); self._animate()
+
+    def panel(self, parent, title, **grid):
+        box=tk.Frame(parent,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
+        # The caller chooses pack() or grid(); never mix geometry managers here.
+        if grid:
+            box.grid_propagate(False)
+        tk.Label(box,text=title,bg=PANEL,fg=CYAN,font=BOLD,anchor="w").pack(fill="x",padx=12,pady=(9,5))
+        tk.Frame(box,bg=FAINT,height=1).pack(fill="x",padx=10)
+        return box
+
+    def _build_top(self):
+        top=tk.Frame(self,bg=BG,height=54); top.grid(row=0,column=0,columnspan=12,sticky="ew",padx=14,pady=(8,4)); top.grid_propagate(False)
+        tk.Label(top,text="◉  J A R V I S",bg=BG,fg=BRIGHT,font=("Consolas",17,"bold")).pack(side="left",padx=(4,18))
+        self.topdate=tk.Label(top,text="",bg=BG,fg=DIM,font=BOLD); self.topdate.pack(side="left")
+        self.topstatus=tk.Label(top,text="●  SYSTEM ONLINE  |  GEMINI LINK",bg=BG,fg=CYAN,font=BOLD); self.topstatus.pack(side="right",padx=(8,4))
+        self.fullscreen_btn=tk.Button(top,text="⛶  FULLSCREEN [F11]",command=self.toggle_fullscreen,bg=PANEL,fg=CYAN,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=BOLD,padx=10,pady=5,cursor="hand2")
+        self.fullscreen_btn.pack(side="right",padx=8); self._add_bounce(self.fullscreen_btn)
+        tk.Frame(self,bg=EDGE,height=1).grid(row=0,column=0,columnspan=12,sticky="sew",padx=16)
+
+    def _fullscreen_key(self, event=None):
+        self.toggle_fullscreen()
+        return "break"
+
+    def _escape_fullscreen(self, event=None):
+        if self.is_fullscreen:
+            self.toggle_fullscreen(force_off=True)
+            return "break"
+
+    def toggle_fullscreen(self, force_off=False):
+        """Toggle borderless fullscreen without changing the saved project files."""
+        if not self.is_fullscreen:
+            self.windowed_geometry = self.geometry()
+            self.is_fullscreen = True
+            self.attributes("-fullscreen", True)
+            self.fullscreen_btn.configure(text="▣  WINDOWED [ESC]")
+            self._log("SYSTEM", "Fullscreen HUD enabled. Press F11 or Escape to exit.")
+        elif force_off or self.is_fullscreen:
+            self.is_fullscreen = False
+            self.attributes("-fullscreen", False)
+            self.geometry(self.windowed_geometry or "1440x900")
+            self.fullscreen_btn.configure(text="⛶  FULLSCREEN [F11]")
+            if not force_off:
+                self._log("SYSTEM", "Returned to windowed HUD.")
+
+    def _build_left(self):
+        nav=tk.Frame(self,bg=BG); nav.grid(row=1,column=0,columnspan=2,sticky="nsew",padx=(14,6),pady=6)
+        nav.grid_columnconfigure(0,weight=1)
+        for label,cmd in [("⌂  HOME",lambda:None),("◎  BROWSER",lambda:webbrowser.open("https://www.google.com")),("▤  FILES",lambda:subprocess.Popen(["explorer.exe"])),("▦  APPS",self._apps),("⚙  TASK MANAGER",lambda:subprocess.Popen(["taskmgr.exe"]))]:
+            b=tk.Button(nav,text=label,command=cmd,anchor="w",bg=PANEL,fg=BRIGHT,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=BOLD,padx=12,pady=10,cursor="hand2")
+            b.pack(fill="x",pady=3)
+        sysbox=self.panel(nav,"SYSTEM MONITOR"); sysbox.pack(fill="x",pady=(14,8))
+        self.stats={}
+        for key in ("CPU","RAM","DISK","GPU"):
+            row=tk.Frame(sysbox,bg=PANEL); row.pack(fill="x",padx=10,pady=7)
+            tk.Label(row,text=key,bg=PANEL,fg=DIM,font=FONT).pack(side="left")
+            val=tk.Label(row,text="--",bg=PANEL,fg=BRIGHT,font=BOLD); val.pack(side="right"); self.stats[key]=val
+            bar=tk.Canvas(sysbox,height=4,bg=FAINT,highlightthickness=0); bar.pack(fill="x",padx=10); self.stats[key+"_bar"]=bar
+        quick=self.panel(nav,"QUICK LAUNCH"); quick.pack(fill="x",pady=8)
+        for label,cmd in [("CHROME",lambda:self._launch("chrome")),("EDGE",lambda:self._launch("msedge.exe")),("VS CODE",lambda:self._launch("vscode")),("NOTEPAD",lambda:self._launch("notepad.exe")),("CALCULATOR",lambda:self._launch("calc.exe")),("FILE EXPLORER",lambda:self._launch("explorer.exe")),("TASK MANAGER",lambda:self._launch("taskmgr.exe"))]:
+            b=tk.Button(quick,text="▸  "+label,command=cmd,anchor="w",bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=FONT,padx=8,pady=5,cursor="hand2")
+            b.pack(fill="x",padx=7); self._add_bounce(b)
+        webbox=self.panel(nav,"WEB SHORTCUTS"); webbox.pack(fill="x",pady=8)
+        links=[("YOUTUBE","https://www.youtube.com"),("MANGADEX","https://mangadex.org"),("NATOMANGA","https://www.natomanga.com"),("REDDIT","https://www.reddit.com"),("CHATGPT","https://chatgpt.com"),("AMAZON MUSIC","https://music.amazon.com"),("YOUTUBE MUSIC","https://music.youtube.com"),("OVERFRAME","https://overframe.gg/tier-list/warframes/"),("WARFRAME WIKI","https://wiki.warframe.com/"),("EDUMERGE","https://login.edumerge.com/V2/login-page/"),("EXTRAMARKS NOTICES","https://www.extramarks.com/view-all-notices")]
+        linkgrid=tk.Frame(webbox,bg=PANEL); linkgrid.pack(fill="x",padx=6,pady=6)
+        for i,(label,url) in enumerate(links):
+            # Each shortcut is a distinct outlined card; click anywhere on it to open the site.
+            card=tk.Frame(linkgrid,bg=BG,highlightthickness=1,highlightbackground=EDGE)
+            card.grid(row=i//2,column=i%2,sticky="nsew",padx=3,pady=3)
+            b=tk.Button(card,text="↗  "+label,command=lambda u=url:self._open_url(u),bg=BG,fg=CYAN,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=("Consolas",7,"bold"),padx=4,pady=9,cursor="hand2",anchor="center")
+            b.pack(fill="both",expand=True)
+            self._add_bounce(b)
+            for widget in (card,):
+                widget.bind("<Button-1>",lambda e,u=url:self._open_url(u)); widget.configure(cursor="hand2")
+        linkgrid.grid_columnconfigure(0,weight=1,uniform="links"); linkgrid.grid_columnconfigure(1,weight=1,uniform="links")
+        tk.Button(webbox,text="OPEN DAILY TABS",command=self._open_daily_tabs,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=7,pady=7,cursor="hand2").pack(fill="x",padx=7,pady=(0,8))
+        todo=self.panel(nav,"UP NEXT"); todo.pack(fill="both",expand=True,pady=(4,0))
+        for item in ("Maths homework","Biology revision","Badminton practice","Piano practice"):
+            tk.Label(todo,text="□  "+item,bg=PANEL,fg=WHITE,font=FONT,anchor="w",wraplength=180).pack(fill="x",padx=10,pady=7)
+
+    def _build_centre(self):
+        centre=tk.Frame(self,bg=BG); centre.grid(row=1,column=2,columnspan=7,sticky="nsew",padx=5,pady=6)
+        centre.grid_columnconfigure(0,weight=1); centre.grid_rowconfigure(1,weight=1)
+        self.reactor=tk.Canvas(centre,bg=BG,highlightthickness=0,height=300); self.reactor.grid(row=0,column=0,sticky="ew")
+        self.reactor.bind("<Configure>",lambda e:self._draw_reactor())
+        transcript=self.panel(centre,"JARVIS ACTIVITY / TRANSCRIPT"); transcript.grid(row=1,column=0,sticky="nsew",pady=(3,7))
+        self.log=tk.Text(transcript,bg="#010810",fg=WHITE,insertbackground=CYAN,font=("Consolas",10),relief="flat",wrap="word",height=8)
+        self.log.pack(fill="both",expand=True,padx=10,pady=8); self.log.configure(state="disabled")
+        self.log.tag_configure("JARVIS",foreground=GREEN); self.log.tag_configure("YOU",foreground=BRIGHT); self.log.tag_configure("SYSTEM",foreground=DIM)
+        cmd=tk.Frame(centre,bg=PANEL,highlightthickness=1,highlightbackground=EDGE); cmd.grid(row=2,column=0,sticky="ew",pady=(0,2)); cmd.grid_columnconfigure(1,weight=1)
+        tk.Label(cmd,text="›",bg=PANEL,fg=CYAN,font=("Consolas",16,"bold")).grid(row=0,column=0,padx=10)
+        self.entry=tk.Entry(cmd,bg=PANEL,fg=BRIGHT,insertbackground=CYAN,relief="flat",font=("Consolas",11)); self.entry.grid(row=0,column=1,sticky="ew",pady=12); self.entry.bind("<Return>",lambda e:self.send())
+        tk.Button(cmd,text="SEND",command=self.send,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=16,pady=8).grid(row=0,column=2,padx=7)
+        tk.Label(centre,text="TRY:  ‘Open Chrome’  •  ‘What’s my schedule?’  •  ‘/help’",bg=BG,fg=DIM,font=SMALL).grid(row=3,column=0,sticky="w",pady=5)
+
+    def _build_right(self):
+        right=tk.Frame(self,bg=BG); right.grid(row=1,column=9,columnspan=3,sticky="nsew",padx=(6,14),pady=6)
+        clock=self.panel(right,"TIME & DATE"); clock.pack(fill="x",pady=(0,8))
+        self.clock=tk.Label(clock,text="--:--:--",bg=PANEL,fg=CYAN,font=("Consolas",27)); self.clock.pack(anchor="w",padx=12,pady=(7,0))
+        self.date=tk.Label(clock,text="",bg=PANEL,fg=BRIGHT,font=BOLD); self.date.pack(anchor="w",padx=13,pady=(0,12))
+        weather=self.panel(right,"LIVE WEATHER"); weather.pack(fill="x",pady=7)
+        tk.Label(weather,text="BENGALURU  /  LOCAL",bg=PANEL,fg=BRIGHT,font=BOLD).pack(anchor="w",padx=12,pady=(9,4))
+        self.weather_main=tk.Label(weather,text="Fetching current weather…",bg=PANEL,fg=CYAN,font=("Consolas",12,"bold"),anchor="w")
+        self.weather_main.pack(fill="x",padx=12,pady=3)
+        self.weather_detail=tk.Label(weather,text="Connecting to weather service",bg=PANEL,fg=DIM,font=SMALL,anchor="w",justify="left")
+        self.weather_detail.pack(fill="x",padx=12,pady=(0,9))
+        tk.Button(weather,text="REFRESH WEATHER",command=self._fetch_weather,bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,pady=4,cursor="hand2").pack(fill="x",padx=9,pady=(0,8))
+        news=self.panel(right,"LIVE NEWS"); news.pack(fill="x",pady=7)
+        self.news_text=tk.Text(news,height=6,bg=PANEL,fg=WHITE,font=SMALL,wrap="word",relief="flat",bd=0)
+        self.news_text.pack(fill="x",padx=9,pady=5); self.news_text.insert("end","Fetching headlines…"); self.news_text.configure(state="disabled")
+        tk.Button(news,text="REFRESH NEWS",command=self._fetch_news,bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,pady=4).pack(fill="x",padx=9,pady=(0,7))
+        music=self.panel(right,"MUSIC CONTROL"); music.pack(fill="x",pady=7)
+        tk.Label(music,text="Control your active media session",bg=PANEL,fg=DIM,font=SMALL).pack(anchor="w",padx=10,pady=(6,3))
+        mrow=tk.Frame(music,bg=PANEL); mrow.pack(fill="x",padx=7,pady=3)
+        for label,key in [("PREV",0xB1),("PLAY / PAUSE",0xB3),("NEXT",0xB0)]:
+            tk.Button(mrow,text=label,command=lambda k=key:self._media_key(k),bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,padx=3,pady=5).pack(side="left",expand=True,fill="x",padx=2)
+        tk.Button(music,text="OPEN AMAZON MUSIC",command=lambda:self._open_url("https://music.amazon.com"),bg=PANEL,fg=CYAN,relief="flat",font=SMALL).pack(fill="x",padx=9,pady=(2,3))
+        tk.Button(music,text="OPEN SPOTIFY",command=lambda:self._open_url("https://open.spotify.com"),bg=PANEL,fg=CYAN,relief="flat",font=SMALL).pack(fill="x",padx=9,pady=(0,6))
+        rem=self.panel(right,"REMINDERS"); rem.pack(fill="x",pady=7)
+        self.reminder_text=tk.Label(rem,text="No reminders set",bg=PANEL,fg=WHITE,font=SMALL,justify="left",anchor="w",wraplength=245)
+        self.reminder_text.pack(fill="x",padx=10,pady=6)
+        tk.Button(rem,text="+ ADD REMINDER",command=self._add_reminder,bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,pady=5).pack(fill="x",padx=9,pady=(0,7))
+        notes=self.panel(right,"MEMORY / NOTES"); notes.pack(fill="both",expand=True,pady=(7,0))
+        tk.Label(notes,text="Persistent memory is stored locally\nin data/jarvis.db",bg=PANEL,fg=WHITE,font=FONT,justify="left").pack(anchor="w",padx=12,pady=10)
+        tk.Button(notes,text="OPEN MEMORIES",command=lambda:self._quick_send("/memories"),bg=FAINT,fg=BRIGHT,relief="flat",font=BOLD,pady=7).pack(fill="x",padx=10,pady=4)
+
+    def _build_bottom(self):
+        bottom=tk.Frame(self,bg=BG); bottom.grid(row=2,column=0,columnspan=12,sticky="ew",padx=14,pady=(0,9))
+        for label,cmd in [("MEMORIES",lambda:self._quick_send("/memories")),("CLEAR CHAT",lambda:self._quick_send("/clear")),("HELP",lambda:self._quick_send("/help")),("OPEN BROWSER",lambda:webbrowser.open("https://www.google.com")),("EXIT",self.close)]:
+            tk.Button(bottom,text=label,command=cmd,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=18,pady=9).pack(side="left",padx=(0,8))
+        tk.Label(bottom,text="JARVIS v2.5  |  LOCAL MEMORY + GEMINI  |  WINDOWS",bg=BG,fg=DIM,font=SMALL).pack(side="right",pady=10)
+
+    def _add_bounce(self, button):
+        # Small hover lift gives buttons a responsive, bouncy HUD feel.
+        button.bind("<Enter>", lambda e,b=button: b.configure(bg=FAINT, fg=BRIGHT, pady=7))
+        button.bind("<Leave>", lambda e,b=button: b.configure(bg=PANEL, fg=CYAN, pady=5))
+
+    def _open_url(self, url):
+        webbrowser.open_new_tab(url)
+
+    def _open_daily_tabs(self):
+        # Keep the daily set compact; every other site has its own shortcut.
+        urls = ["https://www.youtube.com", "https://www.natomanga.com", "https://music.amazon.com", "https://chatgpt.com"]
+        for url in urls:
+            webbrowser.open_new_tab(url)
+
+    def _media_key(self, virtual_key):
+        # Windows media keys control whichever app currently owns the media session.
+        try:
+            ctypes.windll.user32.keybd_event(virtual_key, 0, 0, 0)
+            ctypes.windll.user32.keybd_event(virtual_key, 0, 2, 0)
+        except Exception as exc:
+            messagebox.showerror("Media controls", f"Could not send media key: {exc}")
+
+    def _weather_refresh_loop(self):
+        if self.running:
+            self._fetch_weather()
+            self.after(900000, self._weather_refresh_loop)
+
+    def _fetch_weather(self):
+        def worker():
+            try:
+                url="https://wttr.in/Bengaluru?format=j1"
+                req=urllib.request.Request(url,headers={"User-Agent":"JARVIS-HUD/1.0"})
+                with urllib.request.urlopen(req,timeout=8) as response:
+                    import json
+                    data=json.loads(response.read(500000).decode("utf-8"))
+                current=data["current_condition"][0]
+                temp=current.get("temp_C","?")
+                feels=current.get("FeelsLikeC","?")
+                desc=(current.get("weatherDesc") or [{}])[0].get("value","Conditions unavailable")
+                humidity=current.get("humidity","?")
+                wind=current.get("windspeedKmph","?")
+                text=f"{desc}  |  {temp}°C"
+                detail=f"Feels like {feels}°C   •   Humidity {humidity}%\nWind {wind} km/h   •   Updated {datetime.now().strftime('%H:%M')}"
+            except Exception:
+                text="Weather unavailable"
+                detail="Check your internet connection and try refresh."
+            if self.running:
+                self.after(0,lambda:(self.weather_main.configure(text=text),self.weather_detail.configure(text=detail)))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def _fetch_news(self):
+        def worker():
+            feeds = ["https://feeds.bbci.co.uk/news/world/rss.xml", "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"]
+            items=[]
+            for url in feeds:
+                try:
+                    req=urllib.request.Request(url,headers={"User-Agent":"JARVIS-HUD/1.0"})
+                    with urllib.request.urlopen(req,timeout=5) as response:
+                        root=ET.fromstring(response.read(700000))
+                    for item in root.findall(".//item"):
+                        title=(item.findtext("title") or "").strip()
+                        link=(item.findtext("link") or "").strip()
+                        if title and (title,link) not in items: items.append((title,link))
+                        if len(items)>=8: break
+                except Exception:
+                    continue
+                if len(items)>=8: break
+            if self.running: self.after(0,self._show_news,items)
+        threading.Thread(target=worker,daemon=True).start()
+
+    def _show_news(self, items):
+        self.news_items=items
+        self.news_text.configure(state="normal"); self.news_text.delete("1.0","end")
+        if items:
+            for i,(title,link) in enumerate(items[:5],1):
+                self.news_text.insert("end",f"{i}. {title}\n\n")
+            self.news_text.bind("<Double-Button-1>",self._open_selected_news)
+        else: self.news_text.insert("end","News unavailable. Check your internet connection.")
+        self.news_text.configure(state="disabled")
+
+    def _open_selected_news(self,event=None):
+        try:
+            index=int(self.news_text.index("@%d,%d"%(event.x,event.y)).split(".")[0])-1
+            if 0 <= index < min(5,len(self.news_items)) and self.news_items[index][1]: webbrowser.open(self.news_items[index][1])
+        except Exception: pass
+
+    def _refresh_news(self):
+        if self.running:
+            self._fetch_news(); self.after(1800000,self._refresh_news)
+
+    def _add_reminder(self):
+        title=simpledialog.askstring("New reminder","What should I remind you about?",parent=self)
+        if not title or not title.strip(): return
+        minutes=simpledialog.askinteger("Reminder time","Remind me in how many minutes?",parent=self,minvalue=1,maxvalue=10080)
+        if minutes is None:return
+        due=time.time()+minutes*60
+        self.reminders.append({"title":title.strip(),"due":due})
+        self._update_reminder_label()
+        self._log("SYSTEM",f"Reminder set for {minutes} minute(s): {title.strip()}")
+
+    def _update_reminder_label(self):
+        if not self.reminders: text="No reminders set"
+        else:
+            soon=min(self.reminders,key=lambda r:r["due"]-time.time())
+            left=max(0,int(soon["due"]-time.time()))
+            text=f"{len(self.reminders)} active\nNext in {left//60}m {left%60}s: {soon['title']}"
+        self.reminder_text.configure(text=text)
+
+    def _check_reminders(self):
+        if not self.running:return
+        now=time.time(); due=[r for r in self.reminders if r["due"]<=now]
+        self.reminders=[r for r in self.reminders if r["due"]>now]
+        for reminder in due:
+            messagebox.showinfo("JARVIS Reminder",reminder["title"])
+            self._log("SYSTEM","Reminder: "+reminder["title"])
+        self._update_reminder_label()
+        self.after(1000,self._check_reminders)
+
+    def _draw_reactor(self):
+        c=self.reactor; c.delete("all"); w=c.winfo_width() or 700; h=c.winfo_height() or 300; x=w/2; y=h/2+4
+        # Layered HUD grid, moving scan lines, corner brackets and drifting particles.
+        for gx in range(20, max(21, int(w)), 42):
+            c.create_line(gx, 8, gx, h-8, fill="#04131f", width=1)
+        for gy in range(12, max(13, int(h)), 32):
+            c.create_line(8, gy, w-8, gy, fill="#04131f", width=1)
+        for j in range(7):
+            yy=(self.anim_phase*1.8+j*47)%(h+24)-12
+            c.create_line(12,yy,w-12,yy,fill="#082334" if j==0 else "#061a28",width=2 if j==0 else 1)
+        # Corner targeting brackets add a more technical, non-ring visual language.
+        arm=22; margin=15
+        for sx,sy,dx,dy in [(margin,margin,1,1),(w-margin,margin,-1,1),(margin,h-margin,1,-1),(w-margin,h-margin,-1,-1)]:
+            c.create_line(sx,sy,sx+arm*dx,sy,fill=EDGE,width=2); c.create_line(sx,sy,sx,sy+arm*dy,fill=EDGE,width=2)
+        for i in range(36):
+            px=(i*83+self.anim_phase*(1.4+(i%3)*.25))%(max(1,w-24))+12
+            py=(i*37+math.sin((self.anim_phase+i*17)/23)*23)%(max(1,h-20))+10
+            rr=1+(i%3==0)
+            c.create_oval(px-rr,py-rr,px+rr,py+rr,fill=EDGE if i%4 else CYAN,outline="")
+        # Small side telemetry pulses move independently of the reactor.
+        for side_x, direction in [(x-205,1),(x+205,-1)]:
+            for k in range(9):
+                level=5+abs(math.sin(self.anim_phase/6+k*.8+(0 if direction==1 else 1.7)))*18
+                yy=y-72+k*18
+                c.create_line(side_x,yy,side_x+direction*level,yy,fill=CYAN if k%3==0 else EDGE,width=2)
+        pulse=4+2.5*(1+math.sin(self.anim_phase/7))/2
+        halo=136+3*math.sin(self.anim_phase/9)
+        c.create_oval(x-halo,y-halo,x+halo,y+halo,outline="#08283a",width=1)
+        for r,col,width in [(112,FAINT,1),(98,EDGE,1),(83,CYAN,2),(70,FAINT,1),(57,EDGE,2)]: c.create_oval(x-r,y-r,x+r,y+r,outline=col,width=width)
+        for i in range(48):
+            a=math.radians(i*7.5+self.rot); r1,r2=118,126 if i%3 else 132
+            c.create_line(x+r1*math.cos(a),y+r1*math.sin(a),x+r2*math.cos(a),y+r2*math.sin(a),fill=CYAN if i%3==0 else FAINT,width=2 if i%3==0 else 1)
+        for start,extent,col in [(self.rot*1.3,90,CYAN),(self.rot*-1.8,145,BRIGHT),(self.rot*2.1,55,EDGE)]: c.create_arc(x-88,y-88,x+88,y+88,start=start,extent=extent,style="arc",outline=col,width=3)
+        # Orbiting nodes and a breathing centre pulse.
+        for i in range(4):
+            a=math.radians(self.rot*(1 if i%2==0 else -1)*1.6+i*90)
+            rr=72 if i%2==0 else 103; nx=x+rr*math.cos(a); ny=y+rr*math.sin(a)
+            c.create_oval(nx-4,ny-4,nx+4,ny+4,fill=CYAN if i%2==0 else GREEN,outline="")
+        c.create_oval(x-pulse-4,y-pulse-4,x+pulse+4,y+pulse+4,outline=EDGE,width=2)
+        c.create_oval(x-pulse,y-pulse,x+pulse,y+pulse,fill=BRIGHT,outline="")
+        c.create_text(x,y-25,text="J A R V I S",fill=BRIGHT,font=("Consolas",19,"bold")); c.create_text(x,y+12,text="THINKING" if self.busy else "ONLINE",fill=AMBER if self.busy else CYAN,font=BOLD)
+        # Reactive equalizer bars, continuously bouncing along the base.
+        base=y+126
+        for i in range(41):
+            bh=4+abs(math.sin(self.anim_phase/5+i*.57))*((12 if self.busy else 8)+(i%4)*2)
+            bx=x-164+i*8
+            c.create_line(bx,base-bh,bx,base,fill=CYAN if i%4==0 else EDGE,width=2)
+        c.create_text(x,y+151,text="PERSONAL AI  •  SYSTEMS NOMINAL",fill=DIM,font=SMALL)
+
+    def _log(self,who,text,color=None):
+        self.log.configure(state="normal"); self.log.insert("end",f"[{datetime.now():%H:%M:%S}] {who}\n{text}\n\n",who if who in ("JARVIS","YOU","SYSTEM") else "SYSTEM"); self.log.configure(state="disabled"); self.log.see("end")
+
+    def send(self):
+        text=self.entry.get().strip()
+        if not text or self.busy:return
+        self.entry.delete(0,"end")
+        local=self._local_command(text)
+        if local is not None:
+            self._log("YOU",text); self._log("JARVIS",local); return
+        self.busy=True; self._log("YOU",text); self.entry.configure(state="disabled")
+        threading.Thread(target=self._reply,args=(text,),daemon=True).start()
+
+    def _reply(self,text):
+        try: reply,exit_flag=self.assistant.respond(text)
+        except Exception: reply="I couldn't process that request. Check your connection and try again."; exit_flag=False
+        self.after(0,self._finish_reply,reply,exit_flag)
+    def _finish_reply(self,reply,exit_flag):
+        self._log("JARVIS",reply); self.busy=False; self.entry.configure(state="normal"); self.entry.focus_set()
+        if exit_flag:self.after(400,self.close)
+
+    def _local_command(self,text):
+        s=text.lower().strip()
+        mapping={"open chrome":"chrome","open browser":"chrome","open edge":"msedge.exe","open vscode":"vscode","open vs code":"vscode","open visual studio code":"vscode","open notepad":"notepad.exe","open calculator":"calc.exe","open task manager":"taskmgr.exe","open files":"explorer.exe","open file explorer":"explorer.exe","open amazon music":"amazon_music","play amazon music":"amazon_music"}
+        website_commands={"open youtube":"https://www.youtube.com","open manga":"https://www.mangadex.org","open mangadex":"https://mangadex.org","open natomanga":"https://www.natomanga.com","open reddit":"https://www.reddit.com","open chatgpt":"https://chatgpt.com","open youtube music":"https://music.youtube.com","open overframe":"https://overframe.gg/tier-list/warframes/","open warframe wiki":"https://wiki.warframe.com/","open edumerge":"https://login.edumerge.com/V2/login-page/","open edumerge login":"https://login.edumerge.com/V2/login-page/","open extramarks":"https://www.extramarks.com/view-all-notices","open extramarks notices":"https://www.extramarks.com/view-all-notices","open daily tabs":"__daily_tabs__"}
+        if s in website_commands:
+            if website_commands[s] == "__daily_tabs__": self._open_daily_tabs(); return "Opening your daily websites in browser tabs."
+            self._open_url(website_commands[s]); return f"Opening {s[5:]} in a browser tab."
+        if s in mapping:
+            try:self._launch(mapping[s]); return f"Launching {s.replace('open ','')}…"
+            except Exception as e:return f"Couldn't launch that app: {e}"
+        return None
+    def _quick_send(self,text): self.entry.delete(0,"end"); self.entry.insert(0,text); self.send()
+    def _launch(self,name):
+        if name=="chrome":
+            webbrowser.open_new_tab("https://www.google.com")
+        elif name=="amazon_music":
+            webbrowser.open_new_tab("https://music.amazon.com")
+        elif name=="vscode":
+            code_cmd=shutil.which("code") or shutil.which("code.cmd")
+            candidates=[os.path.join(os.environ.get("LOCALAPPDATA",""),"Programs","Microsoft VS Code","Code.exe"),r"C:\Program Files\Microsoft VS Code\Code.exe",r"C:\Program Files (x86)\Microsoft VS Code\Code.exe"]
+            exe=code_cmd or next((path for path in candidates if path and os.path.isfile(path)),None)
+            if exe and exe.lower().endswith(".cmd"): subprocess.Popen(["cmd.exe", "/c", exe], shell=False)
+            elif exe: subprocess.Popen([exe],shell=False)
+            else: raise FileNotFoundError("VS Code was not found. Install Visual Studio Code or enable its 'code' command in PATH.")
+        else: subprocess.Popen([name],shell=False)
+    def _apps(self): messagebox.showinfo("Quick launch","Try: open Chrome, open Edge, open VS Code, open Notepad, open Calculator, open Files, open Overframe, open Warframe Wiki, open Edumerge, open Extramarks, or open Natomanga. Music buttons control your active Windows media session.")
+
+    def _tick(self):
+        if not self.running:return
+        now=datetime.now(); self.topdate.configure(text=now.strftime("%a  %d %b %Y  |  %H:%M:%S").upper()); self.clock.configure(text=now.strftime("%H:%M:%S")); self.date.configure(text=now.strftime("%A, %d %B %Y").upper())
+        vals={"CPU":psutil.cpu_percent(None),"RAM":psutil.virtual_memory().percent,"DISK":psutil.disk_usage(os.environ.get("SystemDrive","C:")+"\\").percent,"GPU":None}
+        for k,v in vals.items():
+            self.stats[k].configure(text=(f"{v:.0f}%" if v is not None else "INTEGRATED"))
+            bar=self.stats[k+"_bar"]; bar.delete("all")
+            if v is not None:
+                width=max(1,bar.winfo_width()); bar.create_rectangle(0,0,width*v/100,4,fill=CYAN,outline="")
+        self.after(1000,self._tick)
+    def _animate(self):
+        if not self.running:return
+        self.rot=(self.rot+3)%360; self.anim_phase=(self.anim_phase+1)%10000; self._draw_reactor(); self._anim_after_id=self.after(55,self._animate)
+    def close(self):
+        if self.busy:
+            messagebox.showinfo("JARVIS","Wait for the current Gemini reply before closing."); return
+        self.running=False
+        if self._anim_after_id is not None:
+            try:self.after_cancel(self._anim_after_id)
+            except tk.TclError:pass
+        try:self.store.close()
+        finally:self.destroy()
+
+def main():
+    load_dotenv(); key=os.getenv("GEMINI_API_KEY")
+    if not key:
+        root=tk.Tk(); root.withdraw(); messagebox.showerror("JARVIS","GEMINI_API_KEY is missing. Add it to .env."); root.destroy(); return
+    os.makedirs("data",exist_ok=True); store=MemoryStore("data/jarvis.db"); app=JarvisApp(Jarvis(GeminiProvider(key),store),store); app.mainloop()
+if __name__=="__main__": main()
