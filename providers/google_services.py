@@ -11,7 +11,7 @@ TOKEN_FILE = DATA_DIR / "google_token.json"
 SCOPES = {
     "calendar": "https://www.googleapis.com/auth/calendar.readonly",
     "drive": "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "gmail": "https://www.googleapis.com/auth/gmail.readonly",
+    "gmail": "https://www.googleapis.com/auth/gmail.metadata",
 }
 
 
