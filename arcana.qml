@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import QtQuick.Shapes
 
 ApplicationWindow {
     id: root
@@ -56,23 +57,37 @@ ApplicationWindow {
         }
     }
 
-    Rectangle {
-        width: 620; height: 620; radius: 310
+    Shape {
+        width: 620; height: 620
         x: root.width * 0.34 - width / 2; y: -360
-        gradient: RadialGradient {
-            centerX: 310; centerY: 310; centerRadius: 310
-            GradientStop { position: 0.0; color: "#332e5c99" }
-            GradientStop { position: 1.0; color: "#00111122" }
+        ShapePath {
+            startX: 310; startY: 0
+            closed: true
+            strokeWidth: 0
+            fillGradient: RadialGradient {
+                centerX: 310; centerY: 310; centerRadius: 310
+                GradientStop { position: 0.0; color: "#332e5c99" }
+                GradientStop { position: 1.0; color: "#00111122" }
+            }
+            PathArc { x: 310; y: 620; radiusX: 310; radiusY: 310; useLargeArc: false }
+            PathArc { x: 310; y: 0; radiusX: 310; radiusY: 310; useLargeArc: false }
         }
     }
 
-    Rectangle {
-        width: 680; height: 680; radius: 340
+    Shape {
+        width: 680; height: 680
         x: root.width * 0.75 - width / 2; y: root.height * 0.57 - height / 2
-        gradient: RadialGradient {
-            centerX: 340; centerY: 340; centerRadius: 340
-            GradientStop { position: 0.0; color: "#251d427a" }
-            GradientStop { position: 1.0; color: "#00111122" }
+        ShapePath {
+            startX: 340; startY: 0
+            closed: true
+            strokeWidth: 0
+            fillGradient: RadialGradient {
+                centerX: 340; centerY: 340; centerRadius: 340
+                GradientStop { position: 0.0; color: "#251d427a" }
+                GradientStop { position: 1.0; color: "#00111122" }
+            }
+            PathArc { x: 340; y: 680; radiusX: 340; radiusY: 340; useLargeArc: false }
+            PathArc { x: 340; y: 0; radiusX: 340; radiusY: 340; useLargeArc: false }
         }
     }
 
