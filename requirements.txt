@@ -26,4 +26,5 @@ typing_extensions==4.16.0
 urllib3==2.7.0
 websockets==16.1.1
 SpeechRecognition[audio,vosk]==3.18.0
-google-api-python-client==2.203.0\ngoogle-auth-oauthlib==1.5.0\n
+google-api-python-client==2.203.0
+google-auth-oauthlib==1.5.0
