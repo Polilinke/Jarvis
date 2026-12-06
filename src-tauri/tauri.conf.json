@@ -10,8 +10,24 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Arcana", "width": 1440, "height": 920, "minWidth": 940, "minHeight": 700, "decorations": false }],
-    "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data:; connect-src ipc: http://ipc.localhost" }
+    "windows": [
+      {
+        "label": "main",
+        "title": "Arcana",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 940,
+        "minHeight": 700,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' asset: data:; connect-src ipc: http://ipc.localhost http://127.0.0.1:8765"
+    }
   },
-  "bundle": { "active": true, "targets": ["nsis", "msi"] }
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "externalBin": ["binaries/arcana-service"]
+  }
 }

@@ -6,6 +6,7 @@
 # Python environments and caches
 venv/
 .venv/
+.venv-tauri/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -16,6 +17,7 @@ __pycache__/
 *.log
 build/
 dist/
+src-tauri/binaries/arcana-service-*.exe
 
 # Local databases and runtime data
 *.sqlite

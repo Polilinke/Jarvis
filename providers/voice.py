@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_DIR / "data"
+DATA_DIR = Path(os.environ.get("ARCANA_DATA_DIR", PROJECT_DIR / "data")).expanduser()
 MODEL_NAME = "vosk-model-small-en-in-0.4"
 MODEL_URL = f"https://alphacephei.com/vosk/models/{MODEL_NAME}.zip"
 MODEL_DIR = DATA_DIR / MODEL_NAME
@@ -34,7 +34,7 @@ def _load_model():
         except ImportError as exc:
             raise RuntimeError(
                 "Voice recognition packages are missing. Reinstall with "
-                "venv\\Scripts\\python.exe -m pip install -r requirements.txt."
+                "python -m pip install -r requirements-tauri.txt (Tauri) or requirements.txt (Qt)."
             ) from exc
 
         DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -90,7 +90,7 @@ def listen_once() -> str:
     except ImportError as exc:
         raise RuntimeError(
             "Voice recognition packages are missing. Reinstall with "
-            "venv\\Scripts\\python.exe -m pip install -r requirements.txt."
+            "python -m pip install -r requirements-tauri.txt (Tauri) or requirements.txt (Qt)."
         ) from exc
 
     model = _load_model()

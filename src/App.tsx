@@ -18,7 +18,43 @@ export default function App() {
   const [cursor, setCursor] = useState({ x: 50, y: 42 });
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { fetch(`${API}/settings`).then(r=>r.json()).then(d=>{setSettings(d);setAccent(d.accent)}).catch(()=>{}); fetch(`${API}/health`).then(r=>r.json()).then(d=>setStatus(d.ready?"Arcana ready":d.message)).catch(()=>setStatus("Start Arcana service to connect")); fetch(`${API}/messages`).then(r=>r.json()).then(rows=>setMessages(rows.map((m:any)=>({role:m.role==="user"?"you":"arcana",text:m.text})))).catch(()=>{}); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    async function connect() {
+      for (let attempt = 0; attempt < 24 && !cancelled; attempt++) {
+        try {
+          const healthResponse = await fetch(`${API}/health`, { cache: "no-store" });
+          if (!healthResponse.ok) throw new Error("Service is starting");
+          const health = await healthResponse.json();
+          const [settingsResponse, messagesResponse] = await Promise.all([
+            fetch(`${API}/settings`),
+            fetch(`${API}/messages`)
+          ]);
+          if (cancelled) return;
+          if (settingsResponse.ok) {
+            const nextSettings = await settingsResponse.json();
+            setSettings(nextSettings);
+            setAccent(nextSettings.accent || "#b49aff");
+          }
+          if (messagesResponse.ok) {
+            const rows = await messagesResponse.json();
+            setMessages(rows.map((m: any) => ({
+              role: m.role === "user" ? "you" : "arcana",
+              text: m.text
+            })));
+          }
+          setStatus(health.ready ? "Arcana ready" : health.message);
+          return;
+        } catch {
+          if (!cancelled) setStatus("Starting Arcana service…");
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
+      if (!cancelled) setStatus("Arcana service couldn't start. Check the service log.");
+    }
+    void connect();
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages]);
   async function send() {
     const value = draft.trim();
