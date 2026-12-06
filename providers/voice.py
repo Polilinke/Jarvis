@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_DIR / "data"
+DATA_DIR = Path(os.environ.get("ARCANA_DATA_DIR", PROJECT_DIR / "data")).expanduser()
 MODEL_NAME = "vosk-model-small-en-in-0.4"
 MODEL_URL = f"https://alphacephei.com/vosk/models/{MODEL_NAME}.zip"
 MODEL_DIR = DATA_DIR / MODEL_NAME
