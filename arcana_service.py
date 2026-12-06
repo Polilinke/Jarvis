@@ -82,6 +82,7 @@ async def startup() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     # Development reads the project .env; installed builds read the per-user
     # application-data .env. Existing process environment values take priority.
+    load_dotenv(Path.cwd() / ".env", override=False)
     load_dotenv(ROOT / ".env", override=False)
     load_dotenv(DATA_DIR / ".env", override=False)
     settings = _read_settings()
