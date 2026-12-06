@@ -95,6 +95,6 @@ The Qt fallback retains its existing Live Talk, wake-word, Google account-connec
 
 ## Arcana 2.0 workspace modules
 
-The current desktop branch includes a local workspace for persistent tasks, a Google News RSS headline feed with topic filters, quick utilities, a custom local wallpaper, and basic Windows system metrics (CPU, memory, disk and host name). Tasks are stored in the existing local SQLite database. News requires an internet connection.
+The current desktop branch includes a local workspace for persistent tasks, a Google News RSS headline feed with topic filters, quick utilities, a custom local wallpaper, and basic Windows system metrics (CPU, memory, disk and host name). Tasks are stored in the existing local SQLite database. Due-task notifications are opt-in and are checked while the app is open; they are not a background alarm after Arcana closes. News requires an internet connection.
 
 The Integrations page currently provides safe web shortcuts; Gmail, Calendar, Drive, Docs, Tasks and Instagram OAuth/API access is not connected yet. The Remote page is a secure-access placeholder: remote screen viewing/control and native screen capture are deliberately not exposed until authenticated device pairing, encrypted transport, explicit session consent and a tested capture/control implementation are available. Desktop status currently reports system metrics only and does not record or capture the screen.
