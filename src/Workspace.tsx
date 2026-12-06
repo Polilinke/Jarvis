@@ -17,6 +17,7 @@ export function Workspace({ tab }: { tab: string }) {
   const [priority, setPriority] = useState("Normal");
   const [news, setNews] = useState<NewsItem[]>([]);
   const [newsBusy, setNewsBusy] = useState(false);
+  const [newsCategory, setNewsCategory] = useState("Top");
   const [newsError, setNewsError] = useState("");
   const [desktop, setDesktop] = useState<DesktopStatus | null>(null);
   const [desktopError, setDesktopError] = useState("");
@@ -41,9 +42,9 @@ export function Workspace({ tab }: { tab: string }) {
   async function deleteTask(id: number) {
     await fetch(`${API}/tasks/${id}`, { method: "DELETE" }); await loadTasks();
   }
-  async function loadNews() {
+  async function loadNews(category = newsCategory) {
     setNewsBusy(true); setNewsError("");
-    try { const r = await fetch(`${API}/news`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "News unavailable"); setNews(data.items || []); }
+    try { const r = await fetch(`${API}/news?category=${encodeURIComponent(category)}`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "News unavailable"); setNews(data.items || []); }
     catch (e) { setNewsError(String(e)); }
     finally { setNewsBusy(false); }
   }
@@ -55,9 +56,9 @@ export function Workspace({ tab }: { tab: string }) {
 
   useEffect(() => {
     if (tab === "Tasks") void loadTasks();
-    if (tab === "News") void loadNews();
+    if (tab === "News") void loadNews(newsCategory);
     if (tab === "Desktop" || tab === "Remote") void loadDesktop();
-  }, [tab]);
+  }, [tab, newsCategory]);
   useEffect(() => {
     if (!timerRunning) return;
     const id = window.setInterval(() => setSeconds(s => s + 1), 1000);
@@ -95,6 +96,7 @@ export function Workspace({ tab }: { tab: string }) {
 
   if (tab === "News") return <section className="content-page">
     <PageHeader eyebrow="THE WORLD, IN CONTEXT" title="News centre" subtitle="Latest headlines from multiple news categories." action={<button className="secondary-button" onClick={() => void loadNews()} disabled={newsBusy}><RefreshCw size={15}/> {newsBusy ? "Refreshing…" : "Refresh"}</button>}/>
+    <div className="news-categories">{["Top", "India", "World", "Technology", "Science", "Business", "Health"].map(category => <button key={category} className={newsCategory === category ? "selected" : ""} onClick={() => { setNewsCategory(category); void loadNews(category); }}>{category}</button>)}</div>
     {newsError && <div className="workspace-warning">{newsError}</div>}
     <div className="news-grid">{news.map((item, i) => <article className="news-card" key={item.link || i}><span className="eyebrow">{item.source} · {item.published}</span><h2>{item.title}</h2>{item.summary && <p>{item.summary}</p>}<a href={item.link} target="_blank" rel="noreferrer">Read original <ExternalLink size={13}/></a></article>)}{!news.length && !newsBusy && !newsError && <div className="empty-state">No headlines loaded yet.</div>}</div>
     <p className="workspace-note">Headlines are fetched from Google News RSS. Always open the original publisher for full reporting and context.</p>
