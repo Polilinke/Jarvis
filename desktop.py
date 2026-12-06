@@ -12,11 +12,11 @@ from providers.gemini import GeminiProvider
 from providers.voice import listen_once, speak, listen_for_wake_word
 from providers.live_voice import run_live_session
 
-BG = "#090812"; PANEL = "#141220"; EDGE = "#342a4b"; CYAN = "#b48cff"
-BRIGHT = "#eadfff"; DIM = "#9185a8"; FAINT = "#251d35"; WHITE = "#f4efff"
-GREEN = "#8ce8cf"; AMBER = "#ffc879"
+BG = "#10101b"; PANEL = "#202033"; EDGE = "#474767"; CYAN = "#9b8cff"
+BRIGHT = "#f2edff"; DIM = "#aaa8c2"; FAINT = "#30304b"; WHITE = "#f7f5ff"
+GREEN = "#80f0ce"; AMBER = "#ffc878"; SYSTEM_COLOR = "#ff8ec7"
 ACCENT_DEFAULT = CYAN
-FONT = ("Consolas", 9); BOLD = ("Consolas", 9, "bold"); SMALL = ("Consolas", 8)
+FONT = ("Segoe UI", 10); BOLD = ("Segoe UI", 10, "bold"); SMALL = ("Segoe UI", 9)
 
 class JarvisApp(tk.Tk):
     def __init__(self, assistant: Jarvis, store: MemoryStore):
@@ -33,9 +33,15 @@ class JarvisApp(tk.Tk):
         self.voice_name=self.settings_data.get("voice_name",""); self.voice_rate=int(self.settings_data.get("voice_rate",0)); self.voice_volume=int(self.settings_data.get("voice_volume",100))
         self.response_style=self.settings_data.get("response_style","Balanced"); self.assistant.provider.response_style=self.response_style; self.show_nav=bool(self.settings_data.get("show_nav",True)); self.show_right=bool(self.settings_data.get("show_right",True))
         self.wake_enabled=bool(self.settings_data.get("wake_word",False)); self.wake_active=False; self.wake_stop_event=None; self.speaking=False
+        self.system_audio_active=False; self.system_audio_stop_event=None; self.system_audio_thread=None; self.system_level=0.0
+        saved_order=self.settings_data.get("dashboard_order",[])
+        self.dashboard_order=saved_order if isinstance(saved_order,list) else []
+        self.dashboard_cards=[]
         self._apply_accent(self.theme_accent, persist=False)
         self.is_fullscreen=False; self.windowed_geometry="1440x900"; self._anim_after_id=None
-        self.title("Arcana | Voice Companion"); self.geometry(self.windowed_geometry); self.minsize(760,620); self.configure(bg=BG)
+        self.title("Arcana | Voice Companion"); self.geometry(self.windowed_geometry); self.minsize(980,700); self.configure(bg=BG)
+        try: self.attributes("-alpha",0.97)
+        except tk.TclError: pass
         self.bind("<Configure>", self._responsive_layout)
         self.bind("<F11>", self._fullscreen_key); self.bind("<Escape>", self._escape_fullscreen); self.bind("<Alt-Return>", self._fullscreen_key)
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -49,26 +55,34 @@ class JarvisApp(tk.Tk):
         self._log("ARCANA", "Online. Type /help for memory and assistant commands.", GREEN)
         self._tick(); self._animate()
         self.wake_button.configure(text="WAKE WORD ON" if self.wake_enabled else "WAKE WORD OFF",fg=GREEN if self.wake_enabled else BRIGHT)
+        self.after(180,self._enable_glass_backdrop)
         if self.wake_enabled: self.after(1800,self._start_wake_word)
 
     def panel(self, parent, title, **grid):
-        box=tk.Frame(parent,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
-        # The caller chooses pack() or grid(); never mix geometry managers here.
-        if grid:
-            box.grid_propagate(False)
-        tk.Label(box,text=title,bg=PANEL,fg=CYAN,font=BOLD,anchor="w").pack(fill="x",padx=12,pady=(9,5))
-        tk.Frame(box,bg=FAINT,height=1).pack(fill="x",padx=10)
+        box=tk.Frame(parent,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,bd=0)
+        header=tk.Frame(box,bg=PANEL)
+        header.pack(fill="x",padx=12,pady=(9,5))
+        grip=tk.Label(header,text="⠿",bg=PANEL,fg=DIM,font=("Segoe UI Symbol",12),cursor="fleur")
+        grip.pack(side="right")
+        tk.Label(header,text=title,bg=PANEL,fg=CYAN,font=BOLD,anchor="w").pack(side="left",fill="x",expand=True)
+        tk.Frame(box,bg=EDGE,height=1).pack(fill="x",padx=11)
+        box._drag_handle=grip
         return box
-
     def _build_top(self):
-        top=tk.Frame(self,bg=BG,height=54); top.grid(row=0,column=0,columnspan=12,sticky="ew",padx=14,pady=(8,4)); top.grid_propagate(False)
-        tk.Label(top,text="✦  A R C A N A",bg=BG,fg=BRIGHT,font=("Consolas",17,"bold")).pack(side="left",padx=(4,18))
-        self.topdate=tk.Label(top,text="",bg=BG,fg=DIM,font=BOLD); self.topdate.pack(side="left")
-        self.topstatus=tk.Label(top,text="●  SYSTEM ONLINE  |  GEMINI LINK",bg=BG,fg=CYAN,font=BOLD); self.topstatus.pack(side="right",padx=(8,4))
-        self.fullscreen_btn=tk.Button(top,text="⛶  FULLSCREEN [F11]",command=self.toggle_fullscreen,bg=PANEL,fg=CYAN,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=BOLD,padx=10,pady=5,cursor="hand2")
-        self.fullscreen_btn.pack(side="right",padx=8); self._add_bounce(self.fullscreen_btn)
-        tk.Frame(self,bg=EDGE,height=1).grid(row=0,column=0,columnspan=12,sticky="sew",padx=16)
-
+        top=tk.Frame(self,bg=BG,height=64); top.grid(row=0,column=0,columnspan=3,sticky="ew",padx=18,pady=(12,7)); top.grid_propagate(False)
+        brand=tk.Frame(top,bg=BG); brand.pack(side="left",fill="y")
+        tk.Label(brand,text="✦",bg=BG,fg=CYAN,font=("Segoe UI Symbol",24,"bold")).pack(side="left",padx=(2,10))
+        tk.Label(brand,text="ARCANA",bg=BG,fg=WHITE,font=("Segoe UI",19,"bold")).pack(side="left")
+        tk.Label(brand,text="VOICE COMPANION",bg=BG,fg=DIM,font=SMALL).pack(side="left",padx=(12,4),pady=(14,0))
+        self.topdate=tk.Label(top,text="",bg=BG,fg=DIM,font=FONT); self.topdate.pack(side="left",padx=(28,0))
+        self.clock=tk.Label(top,text="",bg=BG,fg=WHITE,font=BOLD); self.clock.pack(side="left",padx=(16,0))
+        self.date=tk.Label(top,text="",bg=BG,fg=DIM,font=SMALL); self.date.pack(side="left",padx=(8,0))
+        controls=tk.Frame(top,bg=BG); controls.pack(side="right",fill="y")
+        self.topstatus=tk.Label(controls,text="●  READY",bg=BG,fg=GREEN,font=BOLD); self.topstatus.pack(side="right",padx=(14,4),pady=15)
+        self.fullscreen_btn=tk.Button(controls,text="⛶",command=self.toggle_fullscreen,bg=PANEL,fg=BRIGHT,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=("Segoe UI Symbol",15),width=3,pady=5,cursor="hand2")
+        self.fullscreen_btn.pack(side="right",padx=4,pady=7); self._add_bounce(self.fullscreen_btn)
+        tk.Button(controls,text="✦  COLORS",command=self._choose_accent,bg=PANEL,fg=CYAN,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=BOLD,padx=14,pady=9,cursor="hand2").pack(side="right",padx=4,pady=7)
+        tk.Frame(self,bg=EDGE,height=1).grid(row=0,column=0,columnspan=3,sticky="sew",padx=20)
     def _fullscreen_key(self, event=None):
         self.toggle_fullscreen()
         return "break"
@@ -95,144 +109,222 @@ class JarvisApp(tk.Tk):
                 self._log("SYSTEM", "Returned to windowed HUD.")
 
     def _build_left(self):
-        nav=tk.Frame(self,bg=BG); self.nav_frame=nav; nav.grid(row=1,column=0,columnspan=2,sticky="nsew",padx=(14,6),pady=6)
-        nav.grid_columnconfigure(0,weight=1)
-        for label,cmd in [("⌂  HOME",lambda:None),("◎  BROWSER",lambda:webbrowser.open("https://www.google.com")),("▤  FILES",lambda:subprocess.Popen(["explorer.exe"])),("▦  APPS",self._apps),("⚙  TASK MANAGER",lambda:subprocess.Popen(["taskmgr.exe"]))]:
-            b=tk.Button(nav,text=label,command=cmd,anchor="w",bg=PANEL,fg=BRIGHT,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=BOLD,padx=12,pady=10,cursor="hand2")
-            b.pack(fill="x",pady=3)
-        sysbox=self.panel(nav,"SYSTEM MONITOR"); sysbox.pack(fill="x",pady=(14,8))
-        self.stats={}
-        for key in ("CPU","RAM","DISK","GPU"):
-            row=tk.Frame(sysbox,bg=PANEL); row.pack(fill="x",padx=10,pady=7)
-            tk.Label(row,text=key,bg=PANEL,fg=DIM,font=FONT).pack(side="left")
-            val=tk.Label(row,text="--",bg=PANEL,fg=BRIGHT,font=BOLD); val.pack(side="right"); self.stats[key]=val
-            bar=tk.Canvas(sysbox,height=4,bg=FAINT,highlightthickness=0); bar.pack(fill="x",padx=10); self.stats[key+"_bar"]=bar
-        quick=self.panel(nav,"QUICK LAUNCH"); quick.pack(fill="x",pady=8)
-        for label,cmd in [("CHROME",lambda:self._launch("chrome")),("EDGE",lambda:self._launch("msedge.exe")),("VS CODE",lambda:self._launch("vscode")),("NOTEPAD",lambda:self._launch("notepad.exe")),("CALCULATOR",lambda:self._launch("calc.exe")),("FILE EXPLORER",lambda:self._launch("explorer.exe")),("TASK MANAGER",lambda:self._launch("taskmgr.exe"))]:
-            b=tk.Button(quick,text="▸  "+label,command=cmd,anchor="w",bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=FONT,padx=8,pady=5,cursor="hand2")
-            b.pack(fill="x",padx=7); self._add_bounce(b)
-        webbox=self.panel(nav,"WEB SHORTCUTS"); webbox.pack(fill="x",pady=8)
-        links=[("YOUTUBE","https://www.youtube.com"),("MANGADEX","https://mangadex.org"),("NATOMANGA","https://www.natomanga.com"),("REDDIT","https://www.reddit.com"),("CHATGPT","https://chatgpt.com"),("AMAZON MUSIC","https://music.amazon.com"),("YOUTUBE MUSIC","https://music.youtube.com"),("OVERFRAME","https://overframe.gg/tier-list/warframes/"),("WARFRAME WIKI","https://wiki.warframe.com/"),("EDUMERGE","https://login.edumerge.com/V2/login-page/"),("EXTRAMARKS NOTICES","https://www.extramarks.com/view-all-notices")]
-        linkgrid=tk.Frame(webbox,bg=PANEL); linkgrid.pack(fill="x",padx=6,pady=6)
-        for i,(label,url) in enumerate(links):
-            # Each shortcut is a distinct outlined card; click anywhere on it to open the site.
-            card=tk.Frame(linkgrid,bg=BG,highlightthickness=1,highlightbackground=EDGE)
-            card.grid(row=i//2,column=i%2,sticky="nsew",padx=3,pady=3)
-            b=tk.Button(card,text="↗  "+label,command=lambda u=url:self._open_url(u),bg=BG,fg=CYAN,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=("Consolas",7,"bold"),padx=4,pady=9,cursor="hand2",anchor="center")
-            b.pack(fill="both",expand=True)
-            self._add_bounce(b)
-            for widget in (card,):
-                widget.bind("<Button-1>",lambda e,u=url:self._open_url(u)); widget.configure(cursor="hand2")
-        linkgrid.grid_columnconfigure(0,weight=1,uniform="links"); linkgrid.grid_columnconfigure(1,weight=1,uniform="links")
-        tk.Button(webbox,text="OPEN DAILY TABS",command=self._open_daily_tabs,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=7,pady=7,cursor="hand2").pack(fill="x",padx=7,pady=(0,8))
-        todo=self.panel(nav,"UP NEXT"); todo.pack(fill="both",expand=True,pady=(4,0))
-        for item in ("Maths homework","Biology revision","Badminton practice","Piano practice"):
-            tk.Label(todo,text="□  "+item,bg=PANEL,fg=WHITE,font=FONT,anchor="w",wraplength=180).pack(fill="x",padx=10,pady=7)
-
+        rail=tk.Frame(self,bg=BG,width=78); self.nav_frame=rail; rail.grid(row=1,column=0,sticky="nsw",padx=(14,4),pady=12); rail.grid_propagate(False)
+        mark=tk.Label(rail,text="✦",bg=PANEL,fg=CYAN,font=("Segoe UI Symbol",20,"bold"),width=2,pady=7)
+        mark.pack(fill="x",pady=(2,18))
+        actions=[
+            ("⌂","HOME",lambda:self.entry.focus_set()),
+            ("◎","BROWSER",lambda:webbrowser.open("https://www.google.com")),
+            ("▤","FILES",lambda:subprocess.Popen(["explorer.exe"])),
+            ("▦","APPS",self._apps),
+            ("⚙","SETTINGS",self._open_settings),
+        ]
+        for icon,label,command in actions:
+            tile=tk.Frame(rail,bg=BG); tile.pack(fill="x",pady=5)
+            btn=tk.Button(tile,text=icon,command=command,bg=PANEL,fg=BRIGHT,activebackground=FAINT,activeforeground=WHITE,relief="flat",font=("Segoe UI Symbol",16),width=3,pady=7,cursor="hand2")
+            btn.pack()
+            tk.Label(tile,text=label,bg=BG,fg=DIM,font=("Segoe UI",7,"bold")).pack(pady=(2,0))
+            self._add_bounce(btn)
+        tk.Frame(rail,bg=EDGE,height=1).pack(fill="x",pady=14)
+        tk.Button(rail,text="MEM",command=lambda:self._quick_send("/memories"),bg=BG,fg=CYAN,activebackground=FAINT,relief="flat",font=("Segoe UI",8,"bold"),pady=6,cursor="hand2").pack(fill="x",pady=2)
     def _build_centre(self):
-        centre=tk.Frame(self,bg=BG); centre.grid(row=1,column=2,columnspan=7,sticky="nsew",padx=5,pady=6)
-        centre.grid_columnconfigure(0,weight=1); centre.grid_rowconfigure(1,weight=1)
-        self.reactor=tk.Canvas(centre,bg=BG,highlightthickness=0,height=300); self.reactor.grid(row=0,column=0,sticky="ew")
-        self.reactor.bind("<Configure>",lambda e:self._draw_reactor())
-        transcript=self.panel(centre,"ARCANA  /  CONVERSATION"); transcript.grid(row=1,column=0,sticky="nsew",pady=(3,7))
-        self.log=tk.Text(transcript,bg="#010810",fg=WHITE,insertbackground=CYAN,font=("Consolas",10),relief="flat",wrap="word",height=8)
-        self.log.pack(fill="both",expand=True,padx=10,pady=8); self.log.configure(state="disabled")
-        self.log.tag_configure("ARCANA",foreground=GREEN); self.log.tag_configure("JARVIS",foreground=GREEN); self.log.tag_configure("YOU",foreground=BRIGHT); self.log.tag_configure("SYSTEM",foreground=DIM)
-        cmd=tk.Frame(centre,bg=PANEL,highlightthickness=1,highlightbackground=EDGE); cmd.grid(row=2,column=0,sticky="ew",pady=(0,2)); cmd.grid_columnconfigure(1,weight=1)
-        tk.Label(cmd,text="›",bg=PANEL,fg=CYAN,font=("Consolas",16,"bold")).grid(row=0,column=0,padx=10)
-        self.entry=tk.Entry(cmd,bg=PANEL,fg=BRIGHT,insertbackground=CYAN,relief="flat",font=("Consolas",11)); self.entry.grid(row=0,column=1,sticky="ew",pady=12); self.entry.bind("<Return>",lambda e:self.send())
-        self.listen_button=tk.Button(cmd,text="LISTEN",command=self.listen,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=10,pady=8,cursor="hand2"); self.listen_button.grid(row=0,column=2,padx=(4,2))
-        self.send_button=tk.Button(cmd,text="SEND",command=self.send,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=16,pady=8); self.send_button.grid(row=0,column=3,padx=2)
-        self.voice_button=tk.Button(cmd,text="VOICE ON",command=self.toggle_voice,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=10,pady=8,cursor="hand2"); self.voice_button.grid(row=0,column=4,padx=(2,3))
-        self.live_button=tk.Button(cmd,text="LIVE TALK",command=self.toggle_live_voice,bg=FAINT,fg=GREEN,activebackground=CYAN,relief="flat",font=BOLD,padx=10,pady=8,cursor="hand2"); self.live_button.grid(row=0,column=5,padx=(2,7))
-        tk.Label(centre,text="LISTEN = offline mic • LIVE TALK = Gemini 4 voice (streams while active)",bg=BG,fg=DIM,font=SMALL).grid(row=3,column=0,sticky="w",pady=5)
-
+        centre=tk.Frame(self,bg=BG); self.centre_frame=centre; centre.grid(row=1,column=1,sticky="nsew",padx=(9,10),pady=10)
+        centre.grid_columnconfigure(0,weight=1); centre.grid_rowconfigure(2,weight=1)
+        hero_head=tk.Frame(centre,bg=BG); hero_head.grid(row=0,column=0,sticky="ew",pady=(0,4))
+        tk.Label(hero_head,text="YOUR VOICE SPACE",bg=BG,fg=WHITE,font=("Segoe UI",11,"bold")).pack(side="left")
+        tk.Label(hero_head,text="Three live signals  ·  drag cards to arrange",bg=BG,fg=DIM,font=SMALL).pack(side="right")
+        self.reactor=tk.Canvas(centre,bg=BG,highlightthickness=0,height=370,bd=0)
+        self.reactor.grid(row=1,column=0,sticky="ew",pady=(0,5)); self.reactor.bind("<Configure>",lambda e:self._draw_reactor())
+        transcript=self.panel(centre,"CONVERSATION")
+        transcript.grid(row=2,column=0,sticky="nsew",pady=(0,8))
+        self.log=tk.Text(transcript,bg="#171725",fg=WHITE,insertbackground=CYAN,font=("Segoe UI",10),relief="flat",wrap="word",height=8,bd=0,padx=8,pady=6)
+        self.log.pack(fill="both",expand=True,padx=11,pady=(2,10)); self.log.configure(state="disabled")
+        self.log.tag_configure("ARCANA",foreground=GREEN,font=("Segoe UI",10,"bold")); self.log.tag_configure("JARVIS",foreground=GREEN,font=("Segoe UI",10,"bold")); self.log.tag_configure("YOU",foreground=BRIGHT,font=("Segoe UI",10,"bold")); self.log.tag_configure("SYSTEM",foreground=DIM,font=("Segoe UI",9))
+        cmd=tk.Frame(centre,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,bd=0); cmd.grid(row=3,column=0,sticky="ew")
+        cmd.grid_columnconfigure(1,weight=1)
+        tk.Label(cmd,text="✦",bg=PANEL,fg=CYAN,font=("Segoe UI Symbol",16)).grid(row=0,column=0,padx=(12,6))
+        self.entry=tk.Entry(cmd,bg=PANEL,fg=WHITE,insertbackground=CYAN,relief="flat",font=("Segoe UI",11),bd=0)
+        self.entry.grid(row=0,column=1,sticky="ew",pady=12); self.entry.bind("<Return>",lambda e:self.send())
+        self.listen_button=tk.Button(cmd,text="LISTEN",command=self.listen,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=BOLD,padx=11,pady=8,cursor="hand2"); self.listen_button.grid(row=0,column=2,padx=3)
+        self.send_button=tk.Button(cmd,text="SEND",command=self.send,bg=CYAN,fg=BG,activebackground=BRIGHT,relief="flat",font=BOLD,padx=17,pady=8,cursor="hand2"); self.send_button.grid(row=0,column=3,padx=(3,7))
+        self.voice_button=tk.Button(cmd,text="VOICE ON",command=self.toggle_voice,bg=PANEL,fg=GREEN,activebackground=FAINT,relief="flat",font=BOLD,padx=8,pady=8,cursor="hand2"); self.voice_button.grid(row=0,column=4,padx=(0,7))
+        self.live_button=tk.Button(cmd,text="LIVE",command=self.toggle_live_voice,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=11,pady=8,cursor="hand2"); self.live_button.grid(row=0,column=5,padx=(0,9))
+        tk.Label(centre,text="Live Talk streams mic audio to Gemini. System audio monitoring only drives the local rings.",bg=BG,fg=DIM,font=SMALL,anchor="w").grid(row=4,column=0,sticky="w",pady=(6,0))
     def _build_right(self):
-        right=tk.Frame(self,bg=BG); self.right_frame=right; right.grid(row=1,column=9,columnspan=3,sticky="nsew",padx=(6,14),pady=6)
-        clock=self.panel(right,"TIME & DATE"); clock.pack(fill="x",pady=(0,8))
-        self.clock=tk.Label(clock,text="--:--:--",bg=PANEL,fg=CYAN,font=("Consolas",27)); self.clock.pack(anchor="w",padx=12,pady=(7,0))
-        self.date=tk.Label(clock,text="",bg=PANEL,fg=BRIGHT,font=BOLD); self.date.pack(anchor="w",padx=13,pady=(0,12))
-        weather=self.panel(right,"LIVE WEATHER"); weather.pack(fill="x",pady=7)
-        tk.Label(weather,text="BENGALURU  /  LOCAL",bg=PANEL,fg=BRIGHT,font=BOLD).pack(anchor="w",padx=12,pady=(9,4))
-        self.weather_main=tk.Label(weather,text="Fetching current weather…",bg=PANEL,fg=CYAN,font=("Consolas",12,"bold"),anchor="w")
-        self.weather_main.pack(fill="x",padx=12,pady=3)
-        self.weather_detail=tk.Label(weather,text="Connecting to weather service",bg=PANEL,fg=DIM,font=SMALL,anchor="w",justify="left")
-        self.weather_detail.pack(fill="x",padx=12,pady=(0,9))
-        tk.Button(weather,text="REFRESH WEATHER",command=self._fetch_weather,bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,pady=4,cursor="hand2").pack(fill="x",padx=9,pady=(0,8))
-        news=self.panel(right,"LIVE NEWS"); news.pack(fill="x",pady=7)
-        self.news_text=tk.Text(news,height=6,bg=PANEL,fg=WHITE,font=SMALL,wrap="word",relief="flat",bd=0)
-        self.news_text.pack(fill="x",padx=9,pady=5); self.news_text.insert("end","Fetching headlines…"); self.news_text.configure(state="disabled")
-        tk.Button(news,text="REFRESH NEWS",command=self._fetch_news,bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,pady=4).pack(fill="x",padx=9,pady=(0,7))
-        music=self.panel(right,"MUSIC CONTROL"); music.pack(fill="x",pady=7)
-        tk.Label(music,text="Control your active media session",bg=PANEL,fg=DIM,font=SMALL).pack(anchor="w",padx=10,pady=(6,3))
-        mrow=tk.Frame(music,bg=PANEL); mrow.pack(fill="x",padx=7,pady=3)
-        for label,key in [("PREV",0xB1),("PLAY / PAUSE",0xB3),("NEXT",0xB0)]:
-            tk.Button(mrow,text=label,command=lambda k=key:self._media_key(k),bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,padx=3,pady=5).pack(side="left",expand=True,fill="x",padx=2)
-        tk.Button(music,text="OPEN AMAZON MUSIC",command=lambda:self._open_url("https://music.amazon.com"),bg=PANEL,fg=CYAN,relief="flat",font=SMALL).pack(fill="x",padx=9,pady=(2,3))
-        tk.Button(music,text="OPEN SPOTIFY",command=lambda:self._open_url("https://open.spotify.com"),bg=PANEL,fg=CYAN,relief="flat",font=SMALL).pack(fill="x",padx=9,pady=(0,6))
-        rem=self.panel(right,"REMINDERS"); rem.pack(fill="x",pady=7)
-        self.reminder_text=tk.Label(rem,text="No reminders set",bg=PANEL,fg=WHITE,font=SMALL,justify="left",anchor="w",wraplength=245)
-        self.reminder_text.pack(fill="x",padx=10,pady=6)
-        tk.Button(rem,text="+ ADD REMINDER",command=self._add_reminder,bg=FAINT,fg=BRIGHT,relief="flat",font=SMALL,pady=5).pack(fill="x",padx=9,pady=(0,7))
-        notes=self.panel(right,"MEMORY / NOTES"); notes.pack(fill="both",expand=True,pady=(7,0))
-        tk.Label(notes,text="Persistent memory is stored locally\nin data/arcana memory",bg=PANEL,fg=WHITE,font=FONT,justify="left").pack(anchor="w",padx=12,pady=10)
-        tk.Button(notes,text="OPEN MEMORIES",command=lambda:self._quick_send("/memories"),bg=FAINT,fg=BRIGHT,relief="flat",font=BOLD,pady=7).pack(fill="x",padx=10,pady=4)
+        right=tk.Frame(self,bg=BG,width=304); self.right_frame=right; right.grid(row=1,column=2,sticky="nsew",padx=(0,17),pady=12); right.grid_propagate(False)
+        right.grid_columnconfigure(0,weight=1)
+        head=tk.Frame(right,bg=BG); head.grid(row=0,column=0,sticky="ew",pady=(0,8))
+        tk.Label(head,text="DESKTOP",bg=BG,fg=WHITE,font=("Segoe UI",11,"bold")).pack(side="left")
+        tk.Label(head,text="GLASS PANELS",bg=BG,fg=DIM,font=("Segoe UI",8,"bold")).pack(side="right")
+        self.cards_host=tk.Frame(right,bg=BG); self.cards_host.grid(row=1,column=0,sticky="nsew"); right.grid_rowconfigure(1,weight=1); self.cards_host.grid_columnconfigure(0,weight=1)
+        self.stats={}
+        self.audio_card=self.panel(self.cards_host,"SYSTEM AUDIO  ·  LOCAL ONLY")
+        self._register_dashboard_card("audio",self.audio_card)
+        audio_body=tk.Frame(self.audio_card,bg=PANEL); audio_body.pack(fill="x",padx=11,pady=(2,10))
+        self.system_audio_button=tk.Button(audio_body,text="START MONITOR",command=self._toggle_system_audio,bg=FAINT,fg=BRIGHT,activebackground=CYAN,relief="flat",font=("Segoe UI",8,"bold"),padx=9,pady=6,cursor="hand2")
+        self.system_audio_button.pack(side="left")
+        self.system_audio_status=tk.Label(audio_body,text="Off · audio stays local",bg=PANEL,fg=DIM,font=("Segoe UI",8),anchor="w"); self.system_audio_status.pack(side="left",padx=8)
+        self.system_meter=tk.Canvas(audio_body,bg=PANEL,height=14,highlightthickness=0,bd=0); self.system_meter.pack(fill="x",pady=(8,0))
+        self.stats_card=self.panel(self.cards_host,"SYSTEM PULSE")
+        self._register_dashboard_card("stats",self.stats_card)
+        for key in ("CPU","RAM","DISK"):
+            line=tk.Frame(self.stats_card,bg=PANEL); line.pack(fill="x",padx=12,pady=4)
+            tk.Label(line,text=key,bg=PANEL,fg=DIM,font=("Segoe UI",8,"bold")).pack(side="left")
+            value=tk.Label(line,text="--",bg=PANEL,fg=WHITE,font=("Segoe UI",9,"bold")); value.pack(side="right"); self.stats[key]=value
+            bar=tk.Canvas(self.stats_card,bg=FAINT,height=3,highlightthickness=0,bd=0); bar.pack(fill="x",padx=12,pady=(0,3)); self.stats[key+"_bar"]=bar
+        self.weather_card=self.panel(self.cards_host,"WEATHER")
+        self._register_dashboard_card("weather",self.weather_card)
+        tk.Label(self.weather_card,text="Bengaluru  ·  Local",bg=PANEL,fg=BRIGHT,font=("Segoe UI",8,"bold")).pack(anchor="w",padx=12,pady=(3,1))
+        self.weather_main=tk.Label(self.weather_card,text="Fetching weather…",bg=PANEL,fg=CYAN,font=("Segoe UI",12,"bold"),anchor="w"); self.weather_main.pack(fill="x",padx=12,pady=2)
+        self.weather_detail=tk.Label(self.weather_card,text="Updating",bg=PANEL,fg=DIM,font=("Segoe UI",8),anchor="w",justify="left"); self.weather_detail.pack(fill="x",padx=12,pady=(0,6))
+        self.news_card=self.panel(self.cards_host,"HEADLINES")
+        self._register_dashboard_card("news",self.news_card)
+        self.news_text=tk.Text(self.news_card,height=4,bg=PANEL,fg=WHITE,font=("Segoe UI",8),wrap="word",relief="flat",bd=0)
+        self.news_text.pack(fill="both",expand=True,padx=11,pady=(2,7)); self.news_text.insert("end","Finding headlines…"); self.news_text.configure(state="disabled")
+        tk.Button(self.news_card,text="REFRESH",command=self._fetch_news,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=("Segoe UI",8,"bold"),bd=0,cursor="hand2").pack(anchor="e",padx=10,pady=(0,5))
+        self.reminder_card=self.panel(self.cards_host,"REMINDERS")
+        self._register_dashboard_card("reminders",self.reminder_card)
+        self.reminder_text=tk.Label(self.reminder_card,text="No reminders set",bg=PANEL,fg=WHITE,font=("Segoe UI",8),justify="left",anchor="w",wraplength=255); self.reminder_text.pack(fill="x",padx=11,pady=(3,6))
+        tk.Button(self.reminder_card,text="+ ADD",command=self._add_reminder,bg=FAINT,fg=BRIGHT,relief="flat",font=("Segoe UI",8,"bold"),pady=4,cursor="hand2").pack(anchor="e",padx=10,pady=(0,6))
+        order={key:index for index,key in enumerate(self.dashboard_order)}
+        self.dashboard_cards.sort(key=lambda pair:order.get(pair[0],len(order)+len(self.dashboard_cards)))
+        for row,(_,card) in enumerate(self.dashboard_cards):
+            card.grid(row=row,column=0,sticky="ew",pady=5)
+        self.dashboard_order=[key for key,_ in self.dashboard_cards]
 
     def _build_bottom(self):
-        bottom=tk.Frame(self,bg=BG); bottom.grid(row=2,column=0,columnspan=12,sticky="ew",padx=14,pady=(0,9))
-        for label,cmd in [("MEMORIES",lambda:self._quick_send("/memories")),("CLEAR CHAT",lambda:self._quick_send("/clear")),("HELP",lambda:self._quick_send("/help")),("OPEN BROWSER",lambda:webbrowser.open("https://www.google.com")),("EXIT",self.close)]:
-            tk.Button(bottom,text=label,command=cmd,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=18,pady=9).pack(side="left",padx=(0,8))
-        tk.Button(bottom,text="✦  THEME",command=self._choose_accent,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,8))
-        self.wake_button=tk.Button(bottom,text="WAKE WORD OFF",command=self._toggle_wake_word,bg=PANEL,fg=BRIGHT,activebackground=FAINT,relief="flat",font=BOLD,padx=10,pady=9,cursor="hand2"); self.wake_button.pack(side="left",padx=(0,8))
-        tk.Button(bottom,text="SETTINGS",command=self._open_settings,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=12,pady=9,cursor="hand2").pack(side="left",padx=(0,8))
-        tk.Button(bottom,text="CONNECTIONS",command=self._open_connections,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=BOLD,padx=10,pady=9,cursor="hand2").pack(side="left",padx=(0,8))
-        tk.Label(bottom,text="ARCANA  •  VOICE COMPANION  •  GEMINI + LOCAL MEMORY",bg=BG,fg=DIM,font=SMALL).pack(side="right",pady=10)
-
-    def _responsive_layout(self, event=None):
+        bottom=tk.Frame(self,bg=BG); bottom.grid(row=2,column=0,columnspan=3,sticky="ew",padx=18,pady=(0,11))
+        for label,command in (("MEMORIES",lambda:self._quick_send("/memories")),("CLEAR",lambda:self._quick_send("/clear")),("HELP",lambda:self._quick_send("/help")),("BROWSER",lambda:webbrowser.open("https://www.google.com"))):
+            tk.Button(bottom,text=label,command=command,bg=PANEL,fg=DIM,activebackground=FAINT,activeforeground=CYAN,relief="flat",font=("Segoe UI",8,"bold"),padx=11,pady=6,cursor="hand2").pack(side="left",padx=(0,6))
+        self.wake_button=tk.Button(bottom,text="WAKE OFF",command=self._toggle_wake_word,bg=PANEL,fg=BRIGHT,activebackground=FAINT,relief="flat",font=("Segoe UI",8,"bold"),padx=10,pady=6,cursor="hand2"); self.wake_button.pack(side="right",padx=(6,0))
+        tk.Button(bottom,text="CONNECTIONS",command=self._open_connections,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=("Segoe UI",8,"bold"),padx=10,pady=6,cursor="hand2").pack(side="right",padx=(6,0))
+        tk.Button(bottom,text="SETTINGS",command=self._open_settings,bg=PANEL,fg=CYAN,activebackground=FAINT,relief="flat",font=("Segoe UI",8,"bold"),padx=10,pady=6,cursor="hand2").pack(side="right",padx=(6,0))
+        tk.Label(bottom,text="ARCA  ·  YOUR VOICE, YOUR FLOW",bg=BG,fg=DIM,font=("Segoe UI",8,"bold")).pack(side="right",padx=12)
+    def _responsive_layout(self,event=None):
         if event is not None and event.widget is not self: return
         width=self.winfo_width()
-        if width < 1120:
-            for c in range(12): self.grid_columnconfigure(c,weight=1,uniform="col",minsize=0)
-            for c in (0,1,9,10,11): self.grid_columnconfigure(c,weight=0,minsize=0)
+        if width < 1120 or not self.show_nav:
             if hasattr(self,"nav_frame"): self.nav_frame.grid_remove()
-            if hasattr(self,"right_frame"): self.right_frame.grid_remove()
-        else:
-            for c in range(12): self.grid_columnconfigure(c,weight=1,uniform="col",minsize=0)
-            if hasattr(self,"nav_frame"):
-                self.nav_frame.grid() if self.show_nav else self.nav_frame.grid_remove()
-            if hasattr(self,"right_frame"):
-                self.right_frame.grid() if self.show_right else self.right_frame.grid_remove()
+        elif hasattr(self,"nav_frame"):
+            self.nav_frame.grid()
+        if hasattr(self,"right_frame"):
+            if self.show_right: self.right_frame.grid()
+            else: self.right_frame.grid_remove()
 
-    @staticmethod
     def _hex_mix(color, mix):
         rgb=[int(color.lstrip("#")[i:i+2],16) for i in (0,2,4)]
         return "#" + "".join(f"{round(ch+(255-ch)*mix):02x}" for ch in rgb)
 
     def _apply_accent(self, color, persist=True):
-        global CYAN, BRIGHT, FAINT
-        self.theme_accent=color; CYAN=color; BRIGHT=self._hex_mix(color,.34); FAINT=self._hex_mix(color,.83)
-        if persist:
-            os.makedirs(os.path.dirname(self.settings_path),exist_ok=True)
-            self._save_settings()
-        self.configure(bg=BG)
-        try:
-            self.log.tag_configure("ARCANA",foreground=GREEN); self.log.tag_configure("JARVIS",foreground=GREEN); self.log.configure(insertbackground=CYAN)
-        except (AttributeError,tk.TclError): pass
+        global CYAN, BRIGHT, FAINT, EDGE
+        old={CYAN:color,BRIGHT:self._hex_mix(color,.38),FAINT:self._hex_mix(color,.86),EDGE:self._hex_mix(color,.56)}
+        CYAN=color; BRIGHT=self._hex_mix(color,.38); FAINT=self._hex_mix(color,.86); EDGE=self._hex_mix(color,.56)
+        self.theme_accent=color
+        if persist: self._save_settings()
+        for widget in self._walk_widgets(self):
+            for option in ("bg","background","fg","foreground","activebackground","activeforeground","highlightbackground","insertbackground"):
+                try:
+                    current=widget.cget(option)
+                    if current in old: widget.configure(**{option:old[current]})
+                except (tk.TclError,TypeError): pass
+        if hasattr(self,"log"):
+            for tag,foreground in (("ARCANA",GREEN),("JARVIS",GREEN),("YOU",BRIGHT),("SYSTEM",DIM)):
+                self.log.tag_configure(tag,foreground=foreground)
         if hasattr(self,"reactor"): self._draw_reactor()
 
+    def _walk_widgets(self,parent):
+        for child in parent.winfo_children():
+            yield child
+            yield from self._walk_widgets(child)
     def _save_settings(self):
-        self.settings_data.update({"accent":self.theme_accent,"voice_name":self.voice_name,"voice_rate":self.voice_rate,"voice_volume":self.voice_volume,"response_style":self.response_style,"show_nav":self.show_nav,"show_right":self.show_right,"wake_word":self.wake_enabled})
+        self.settings_data.update({"accent":self.theme_accent,"voice_name":self.voice_name,"voice_rate":self.voice_rate,"voice_volume":self.voice_volume,"response_style":self.response_style,"show_nav":self.show_nav,"show_right":self.show_right,"wake_word":self.wake_enabled,"dashboard_order":self.dashboard_order})
         os.makedirs(os.path.dirname(self.settings_path),exist_ok=True)
         with open(self.settings_path,"w",encoding="utf-8") as sf: json.dump(self.settings_data,sf,indent=2)
 
     def _choose_accent(self):
-        chosen=colorchooser.askcolor(color=self.theme_accent,title="Choose Arcana accent color",parent=self)[1]
-        if chosen: self._apply_accent(chosen); self._log("SYSTEM","Arcana color updated.")
+        dialog=tk.Toplevel(self); dialog.title("Arcana colors"); dialog.configure(bg=BG); dialog.resizable(False,False); dialog.transient(self); dialog.grab_set()
+        tk.Label(dialog,text="CHOOSE YOUR ACCENT",bg=BG,fg=WHITE,font=("Segoe UI",11,"bold")).pack(anchor="w",padx=16,pady=(15,10))
+        palette=("#70d7ff","#9b8cff","#ff86c8","#68e0b9","#ffb65c","#f27a72","#a7d66f","#e6e8f4")
+        grid=tk.Frame(dialog,bg=BG); grid.pack(padx=12,pady=(0,8))
+        for index,color in enumerate(palette):
+            tk.Button(grid,bg=color,activebackground=color,relief="flat",width=5,height=2,command=lambda c=color:(self._apply_accent(c),dialog.destroy())).grid(row=index//4,column=index%4,padx=4,pady=4)
+        tk.Button(dialog,text="CUSTOM COLOR…",command=lambda:self._pick_custom_color(dialog),bg=PANEL,fg=CYAN,relief="flat",font=BOLD,padx=12,pady=8).pack(fill="x",padx=16,pady=(3,15))
 
+    def _pick_custom_color(self,dialog=None):
+        chosen=colorchooser.askcolor(color=self.theme_accent,title="Choose Arcana accent",parent=dialog or self)[1]
+        if chosen:
+            self._apply_accent(chosen)
+            if dialog: dialog.destroy()
+            self._log("SYSTEM","Accent color updated.")
     def _add_bounce(self, button):
-        # Small hover lift gives buttons a responsive, bouncy HUD feel.
-        button.bind("<Enter>", lambda e,b=button: b.configure(bg=FAINT, fg=BRIGHT, pady=7))
-        button.bind("<Leave>", lambda e,b=button: b.configure(bg=PANEL, fg=CYAN, pady=5))
+        button.bind("<Enter>",lambda e,b=button:b.configure(bg=FAINT,fg=BRIGHT))
+        button.bind("<Leave>",lambda e,b=button:b.configure(bg=PANEL,fg=CYAN))
+    def _enable_glass_backdrop(self):
+        """Ask Windows 11 for its Desktop Acrylic backdrop, with a safe fallback."""
+        try:
+            hwnd=self.winfo_id(); value=ctypes.c_int(3)
+            result=ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd,38,ctypes.byref(value),ctypes.sizeof(value))
+            self._glass_enabled=(result==0)
+        except (AttributeError,OSError,tk.TclError):
+            self._glass_enabled=False
+
+    def _register_dashboard_card(self,key,card):
+        self.dashboard_cards.append((key,card))
+        card._dashboard_key=key
+        card._drag_handle.bind("<ButtonPress-1>",lambda e,c=card:setattr(self,"_dragging_card",c))
+        card._drag_handle.bind("<ButtonRelease-1>",lambda e,c=card:self._finish_card_drag(e,c))
+        card._drag_handle.bind("<Enter>",lambda e,h=card._drag_handle:h.configure(fg=CYAN))
+        card._drag_handle.bind("<Leave>",lambda e,h=card._drag_handle:h.configure(fg=DIM))
+
+    def _finish_card_drag(self,event,card):
+        if not self.dashboard_cards or card not in [item[1] for item in self.dashboard_cards]: return
+        cards=[item for item in self.dashboard_cards if item[1] is not card]
+        pointer=event.y_root
+        target=len(cards)
+        for index,(_,other) in enumerate(cards):
+            center=other.winfo_rooty()+max(1,other.winfo_height())/2
+            if pointer<center: target=index; break
+        cards.insert(target,(card._dashboard_key,card))
+        self.dashboard_cards=cards
+        for row,(_,item) in enumerate(cards):
+            item.grid(row=row,column=0,sticky="ew",pady=5)
+        self.dashboard_order=[key for key,_ in cards]
+        self._save_settings()
+
+    def _toggle_system_audio(self):
+        if self.system_audio_active:
+            if self.system_audio_stop_event: self.system_audio_stop_event.set()
+            self.system_audio_active=False; self.system_audio_status.configure(text="Stopping…",fg=AMBER)
+            self.system_audio_button.configure(text="START MONITOR",fg=BRIGHT); self._draw_reactor()
+            return
+        self.system_audio_active=True; self.system_level=0.0; self.system_audio_stop_event=threading.Event()
+        self.system_audio_button.configure(text="STOP MONITOR",fg=AMBER)
+        self.system_audio_status.configure(text="On · local level only",fg=GREEN)
+        self._log("SYSTEM","System audio meter on. It measures speaker level locally and does not save or send audio.")
+        self.system_audio_thread=threading.Thread(target=self._system_audio_worker,args=(self.system_audio_stop_event,),daemon=True); self.system_audio_thread.start()
+
+    def _system_audio_worker(self,stop_event):
+        error=None
+        try:
+            from providers.system_audio import run_system_audio_meter
+            run_system_audio_meter(stop_event,lambda level:self._queue_system_audio_level(level))
+        except Exception as exc: error=str(exc)
+        if self.running: self.after(0,self._system_audio_finished,error,stop_event)
+    def _queue_system_audio_level(self,level):
+        if self.running:
+            try:self.after(0,self._set_system_audio_level,level)
+            except tk.TclError:pass
+
+    def _set_system_audio_level(self,level):
+        self.system_level=max(0.0,min(1.0,float(level)))
+
+    def _system_audio_finished(self,error,stop_event):
+        if stop_event is not self.system_audio_stop_event: return
+        self.system_audio_active=False; self.system_audio_stop_event=None; self.system_audio_thread=None
+        self.system_audio_button.configure(text="START MONITOR",fg=BRIGHT)
+        self.system_audio_status.configure(text="Off · audio stays local",fg=DIM)
+        if error: self._log("SYSTEM","System audio meter: "+error)
+        self._draw_reactor()
 
     def _toggle_wake_word(self):
         self.wake_enabled=not self.wake_enabled
@@ -443,26 +535,39 @@ class JarvisApp(tk.Tk):
         self.after(1000,self._check_reminders)
 
     def _draw_reactor(self):
-        c=self.reactor; c.delete("all"); w=c.winfo_width() or 700; h=c.winfo_height() or 300
-        x=w/2; y=max(110,h*.46); scale=min(1.0,max(.55,(min(w,h*2)-40)/330))
-        mic=max(self.input_level,.22 if self.listening else 0.0); voice=max(self.output_level,.20 if self.busy and self.voice_enabled else 0.0)
-        if self.speaking: voice=max(voice,.24+abs(math.sin(self.anim_phase/3))*.36)
-        if self.live_active and mic<.025 and voice<.025: mic=.035+abs(math.sin(self.anim_phase/9))*.035
-        for i in range(46):
-            px=(i*97+23)%max(1,w); py=(i*53+13)%max(1,int(h*.82)); c.create_oval(px,py,px+2,py+2,fill=EDGE,outline="")
-        rings=[(65+mic*34,CYAN,2+int(mic*3)),(91+voice*35,GREEN,2+int(voice*3)),(119+abs(math.sin(self.anim_phase/15))*4,EDGE,1)]
-        for i,(radius,color,width) in enumerate(rings):
-            r=radius*scale; wobble=math.sin(self.anim_phase/8+i*1.8)*(3+mic*7+voice*7)*scale
-            c.create_oval(x-r-wobble,y-r-wobble,x+r+wobble,y+r+wobble,outline=color,width=width)
-            c.create_arc(x-r-4,y-r-4,x+r+4,y+r+4,start=(self.rot*(1 if i!=1 else -1)+i*105)%360,extent=70+min(100,int((mic+voice)*110)),style="arc",outline=color,width=2)
-        core=31*scale+min(19,(mic+voice)*18)*scale; c.create_oval(x-core,y-core,x+core,y+core,fill=PANEL,outline=CYAN,width=2)
-        c.create_text(x,y-2,text="✦",fill=BRIGHT,font=("Segoe UI Symbol",int(25*scale),"bold"))
-        c.create_text(x,y+65*scale,text="YOU  •  LIVE MIC",fill=CYAN,font=("Consolas",8,"bold"))
-        c.create_text(x,y+91*scale,text="ARCANA  •  VOICE",fill=GREEN,font=("Consolas",8,"bold"))
-        state="LISTENING TO YOU" if (self.live_active or self.listening) else ("SPEAKING" if self.busy and self.voice_enabled else ("THINKING" if self.busy else "READY"))
-        c.create_text(x,y-148*scale,text=state,fill=AMBER if self.busy else BRIGHT,font=("Consolas",10,"bold"))
-        c.create_text(x,y+137*scale,text="YOUR COLOR  •  YOUR VOICE  •  YOUR SPACE",fill=DIM,font=SMALL)
-
+        if not hasattr(self,"reactor"): return
+        c=self.reactor; c.delete("all"); w=max(1,c.winfo_width()); h=max(1,c.winfo_height()); cx=w*.5; cy=h*.49
+        scale=min(1.0,max(.65,(min(w,h*1.9)-30)/365))
+        mic=max(self.input_level,.22 if self.listening else 0.0)
+        voice=max(self.output_level,.04 if self.speaking else 0.0)
+        system=self.system_level if self.system_audio_active else 0.0
+        # Soft glows, fine orbit trails, and three independently driven rings.
+        for i in range(54):
+            angle=i*6.7+self.rot*.11; radius=(120+(i*29)%75)*scale
+            px=cx+math.cos(math.radians(angle))*radius; py=cy+math.sin(math.radians(angle))*radius*.58
+            c.create_oval(px-1,py-1,px+1,py+1,fill=EDGE if i%5 else CYAN,outline="")
+        c.create_oval(cx-150*scale,cy-150*scale,cx+150*scale,cy+150*scale,fill="#181728",outline="")
+        rings=[
+            (126+system*30,SYSTEM_COLOR,system,"SYSTEM AUDIO"),
+            (96+voice*28,GREEN,voice,"ARCANA"),
+            (66+mic*26,CYAN,mic,"YOU"),
+        ]
+        for i,(radius,color,level,label) in enumerate(rings):
+            r=radius*scale; swell=(2+level*18)*scale
+            c.create_oval(cx-r-swell,cy-r-swell,cx+r+swell,cy+r+swell,outline=color,width=2+int(level*3))
+            c.create_arc(cx-r-5,cy-r-5,cx+r+5,cy+r+5,start=(self.rot*(1 if i%2==0 else -1)+i*115)%360,extent=80+int(level*130),style="arc",outline=color,width=4)
+        core=(26+max(mic,voice,system)*13)*scale
+        c.create_oval(cx-core,cy-core,cx+core,cy+core,fill=PANEL,outline=BRIGHT,width=2)
+        c.create_text(cx,cy,text="✦",fill=WHITE,font=("Segoe UI Symbol",int(28*scale),"bold"))
+        state="SYSTEM AUDIO ON" if self.system_audio_active else ("LIVE TALK" if self.live_active else ("LISTENING" if self.listening else ("THINKING" if self.busy else "READY")))
+        c.create_text(cx,cy-167*scale,text=state,fill=CYAN if self.live_active else WHITE,font=("Segoe UI",10,"bold"))
+        legend_y=min(h-12,cy+174*scale)
+        legend=[("YOU",CYAN),("ARCANA",GREEN),("PC AUDIO",SYSTEM_COLOR)]
+        total=300; start=cx-total/2
+        for i,(label,color) in enumerate(legend):
+            xx=start+i*105
+            c.create_oval(xx,legend_y-4,xx+8,legend_y+4,fill=color,outline="")
+            c.create_text(xx+14,legend_y,text=label,fill=WHITE,font=("Segoe UI",8,"bold"),anchor="w")
     def _log(self,who,text,color=None):
         self.log.configure(state="normal"); self.log.insert("end",f"[{datetime.now():%H:%M:%S}] {who}\n{text}\n\n",who if who in ("ARCANA","JARVIS","YOU","SYSTEM") else "SYSTEM"); self.log.configure(state="disabled"); self.log.see("end")
 
@@ -616,35 +721,44 @@ class JarvisApp(tk.Tk):
 
     def _tick(self):
         if not self.running:return
-        now=datetime.now(); self.topdate.configure(text=now.strftime("%a  %d %b %Y  |  %H:%M:%S").upper()); self.clock.configure(text=now.strftime("%H:%M:%S")); self.date.configure(text=now.strftime("%A, %d %B %Y").upper())
-        vals={"CPU":psutil.cpu_percent(None),"RAM":psutil.virtual_memory().percent,"DISK":psutil.disk_usage(os.environ.get("SystemDrive","C:")+"\\").percent,"GPU":None}
+        now=datetime.now()
+        self.topdate.configure(text=now.strftime("%a  %d %b %Y").upper())
+        self.clock.configure(text=now.strftime("%H:%M:%S"))
+        self.date.configure(text=now.strftime("%A").upper())
+        vals={"CPU":psutil.cpu_percent(None),"RAM":psutil.virtual_memory().percent,"DISK":psutil.disk_usage(os.environ.get("SystemDrive","C:")+"\\").percent}
         for k,v in vals.items():
-            self.stats[k].configure(text=(f"{v:.0f}%" if v is not None else "INTEGRATED"))
-            bar=self.stats[k+"_bar"]; bar.delete("all")
-            if v is not None:
-                width=max(1,bar.winfo_width()); bar.create_rectangle(0,0,width*v/100,4,fill=CYAN,outline="")
+            if k not in self.stats: continue
+            self.stats[k].configure(text=f"{v:.0f}%")
+            bar=self.stats.get(k+"_bar")
+            if bar:
+                bar.delete("all"); width=max(1,bar.winfo_width())
+                bar.create_rectangle(0,0,width*v/100,4,fill=CYAN,outline="")
         self.after(1000,self._tick)
+
     def _animate(self):
         if not self.running:return
-        self.rot=(self.rot+3)%360; self.anim_phase=(self.anim_phase+1)%10000; self.input_level*=.78; self.output_level*=.78; self._draw_reactor(); self._anim_after_id=self.after(55,self._animate)
+        self.rot=(self.rot+2)%360; self.anim_phase=(self.anim_phase+1)%10000
+        self.input_level*=.82; self.output_level*=.82; self.system_level*=.86
+        if self.speaking and self.system_audio_active: self.output_level=max(self.output_level,self.system_level)
+        self._draw_reactor()
+        if hasattr(self,"system_meter"):
+            self.system_meter.delete("all"); w=max(1,self.system_meter.winfo_width())
+            self.system_meter.create_rectangle(0,2,w,12,fill=FAINT,outline="")
+            if self.system_audio_active:self.system_meter.create_rectangle(0,2,w*self.system_level,12,fill=SYSTEM_COLOR,outline="")
+        self._anim_after_id=self.after(45,self._animate)
     def close(self):
         if self.wake_stop_event: self.wake_stop_event.set()
+        if self.system_audio_stop_event: self.system_audio_stop_event.set()
         if self.live_active:
             self.live_stop_event.set()
-            self.after(250,self.close)
-            return
+            self.after(250,self.close); return
         if self.busy or self.listening:
             messagebox.showinfo("Arcana","Wait for the current reply or microphone to finish before closing."); return
+        if self.system_audio_thread and self.system_audio_thread.is_alive():
+            self.after(120,self.close); return
         self.running=False
         if self._anim_after_id is not None:
             try:self.after_cancel(self._anim_after_id)
             except tk.TclError:pass
         try:self.store.close()
         finally:self.destroy()
-
-def main():
-    load_dotenv(); key=os.getenv("GEMINI_API_KEY")
-    if not key:
-        root=tk.Tk(); root.withdraw(); messagebox.showerror("Arcana","GEMINI_API_KEY is missing. Add it to .env."); root.destroy(); return
-    os.makedirs("data",exist_ok=True); store=MemoryStore("data/jarvis.db"); app=JarvisApp(Jarvis(GeminiProvider(key),store),store); app.mainloop()
-if __name__=="__main__": main()
