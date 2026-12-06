@@ -13,6 +13,7 @@ function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; tit
 export function Workspace({ tab }: { tab: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskTitle, setTaskTitle] = useState("");
+  const [notificationStatus, setNotificationStatus] = useState("Notifications not enabled");
   const [taskDue, setTaskDue] = useState("");
   const [priority, setPriority] = useState("Normal");
   const [news, setNews] = useState<NewsItem[]>([]);
@@ -29,6 +30,11 @@ export function Workspace({ tab }: { tab: string }) {
   async function loadTasks() {
     try { const r = await fetch(`${API}/tasks`); if (r.ok) setTasks(await r.json()); }
     catch { /* The main status indicator reports service connectivity. */ }
+  }
+  async function enableNotifications() {
+    if (!("Notification" in window)) { setNotificationStatus("Desktop notifications are unavailable in this WebView."); return; }
+    const permission = await Notification.requestPermission();
+    setNotificationStatus(permission === "granted" ? "Notifications enabled while Arcana is open" : "Notification permission was not granted");
   }
   async function addTask() {
     if (!taskTitle.trim()) return;
@@ -54,6 +60,25 @@ export function Workspace({ tab }: { tab: string }) {
     catch (e) { setDesktopError(String(e)); }
   }
 
+  useEffect(() => {
+    if (tab !== "Tasks") return;
+    const id = window.setInterval(() => void loadTasks(), 60000);
+    return () => window.clearInterval(id);
+  }, [tab]);
+  useEffect(() => {
+    if (tab === "Tasks" && "Notification" in window && Notification.permission === "granted") {
+      const notified = new Set<string>(JSON.parse(localStorage.getItem("arcana-notified-tasks") || "[]"));
+      const now = Date.now();
+      tasks.forEach(task => {
+        const key = String(task.id) + ":" + String(task.due_at || "");
+        if (!task.completed && task.due_at && new Date(task.due_at).getTime() <= now && !notified.has(key)) {
+          new Notification("Arcana reminder", { body: task.title });
+          notified.add(key);
+        }
+      });
+      localStorage.setItem("arcana-notified-tasks", JSON.stringify([...notified]));
+    }
+  }, [tasks, tab]);
   useEffect(() => {
     if (tab === "Tasks") void loadTasks();
     if (tab === "News") void loadNews(newsCategory);
@@ -85,13 +110,13 @@ export function Workspace({ tab }: { tab: string }) {
   }, [wallpaper, wallpaperDim]);
 
   if (tab === "Tasks") return <section className="content-page">
-    <PageHeader eyebrow="YOUR DAY, ORGANISED" title="Tasks & reminders" subtitle="Create tasks and keep track of what needs doing." action={<button className="secondary-button" onClick={() => void loadTasks()}><RefreshCw size={15}/> Refresh</button>}/>
+    <PageHeader eyebrow="YOUR DAY, ORGANISED" title="Tasks & reminders" subtitle="Create tasks and keep track of what needs doing." action={<div className="inline-actions"><button className="secondary-button" onClick={() => void enableNotifications()}>Enable reminders</button><button className="secondary-button" onClick={() => void loadTasks()}><RefreshCw size={15}/> Refresh</button></div>}/>
     <div className="settings-card task-create">
       <input value={taskTitle} onChange={e => setTaskTitle(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void addTask(); }} placeholder="What needs to get done?"/>
       <div className="task-create-row"><label>Due date <input type="datetime-local" value={taskDue} onChange={e => setTaskDue(e.target.value)}/></label><label>Priority <select value={priority} onChange={e => setPriority(e.target.value)}><option>Low</option><option>Normal</option><option>High</option></select></label><button className="primary-button" onClick={() => void addTask()}><Plus size={16}/> Add task</button></div>
     </div>
     <div className="task-list">{tasks.map(task => <article className={`task-item ${task.completed ? "done" : ""}`} key={task.id}><button className="task-check" onClick={() => void toggleTask(task)} aria-label="Toggle task"><CheckCircle2 size={19}/></button><div className="task-main"><strong>{task.title}</strong><span>{task.due_at ? new Date(task.due_at).toLocaleString() : "No due date"} · {task.priority} priority</span></div><button className="delete-button" onClick={() => void deleteTask(task.id)} title="Delete task"><Trash2 size={15}/></button></article>)}{tasks.length === 0 && <div className="empty-state">No tasks yet. Add your first task above.</div>}</div>
-    <p className="workspace-note">Tasks are stored locally on this computer. Scheduled desktop notifications will be added as a separate reminder service.</p>
+    <p className="workspace-note">{notificationStatus}. Due-task alerts are checked while Arcana is open; they are not a background alarm when the app is closed. Tasks are stored locally on this computer.</p>
   </section>;
 
   if (tab === "News") return <section className="content-page">
