@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -82,9 +83,19 @@ async def startup() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     # Development reads the project .env; installed builds read the per-user
     # application-data .env. Existing process environment values take priority.
-    load_dotenv(Path.cwd() / ".env", override=False)
-    load_dotenv(ROOT / ".env", override=False)
-    load_dotenv(DATA_DIR / ".env", override=False)
+    env_files = [Path.cwd() / ".env"]
+    if getattr(sys, "frozen", False):
+        executable_dir = Path(sys.executable).resolve().parent
+        env_files.extend([
+            executable_dir / ".env",
+            executable_dir.parent / ".env",
+            executable_dir.parent.parent / ".env",
+        ])
+    else:
+        env_files.append(ROOT / ".env")
+    env_files.append(DATA_DIR / ".env")
+    for env_file in env_files:
+        load_dotenv(env_file, override=False)
     settings = _read_settings()
 
     from memory.store import MemoryStore
