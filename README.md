@@ -2,7 +2,7 @@
 
 Arcana is a Windows desktop assistant with a React interface hosted by Tauri 2 and a local Python service for Gemini chat, on-device speech recognition, conversation history, and persistent memory.
 
-The previous Qt Quick desktop launcher is retained as a fallback while the remaining Qt-only features are ported to the Tauri interface.
+The Tauri interface uses a unified chat workspace with a macOS-inspired animated top dock, local conversation history, saved memories, accent-colour customisation, microphone input, and selectable British male / Russian male Windows speech voices. The previous Qt Quick desktop launcher is retained as a fallback.
 
 ## Tauri desktop setup (Windows 11)
 
@@ -14,30 +14,35 @@ Install:
 - Microsoft C++ Build Tools and Windows SDK
 - WebView2 Runtime
 
-From the repository root, install the frontend and Python sidecar dependencies:
+From the repository root (the folder containing `package.json`), open **Command Prompt** and install the frontend and Python sidecar dependencies:
 
-```powershell
+```cmd
 py -3.11 -m venv .venv-tauri
-.\.venv-tauri\Scripts\Activate.ps1
+.venv-tauri\\Scripts\\activate.bat
+python -m pip install --upgrade pip
 python -m pip install -r requirements-tauri.txt
-npm ci
+npm install
 ```
 
-Create a `.env` file in the repository root for development:
+Create your private `.env` file by copying `.env.example` and replacing the placeholder with your own Gemini API key:
 
 ```text
 GEMINI_API_KEY=your_key_here
 ```
 
-Build the Python service and launch the Tauri desktop app:
+Never commit `.env` or share its contents. If a key was ever committed to a repository, revoke/rotate it in the provider dashboard.
 
-```powershell
+Launch Arcana:
+
+```cmd
 npm run tauri:dev
 ```
 
+The development command automatically generates the Tauri icon set from the tracked `app-icon.svg`, builds the Python sidecar, and starts Tauri. You do not need to create `icon.ico` manually.
+
 Create Windows installers:
 
-```powershell
+```cmd
 npm run tauri:build
 ```
 
@@ -56,13 +61,18 @@ Tauri stores the local database and settings in its application-data directory r
 The local service binds only to `127.0.0.1:8765` and exposes:
 
 - `GET /health` — service and provider readiness
-- `GET /messages` — recent conversation history
-- `POST /chat` — send a message to Arcana
+- `GET /conversations`, `POST /conversations` — list and create separate chats
+- `GET /conversations/{id}/messages` — load one chat
+- `PATCH /conversations/{id}`, `DELETE /conversations/{id}` — rename or delete a chat
+- `GET /messages` — compatibility endpoint for recent messages
+- `POST /chat` — send a message to a selected conversation
 - `POST /listen` — transcribe one phrase locally with Vosk
+- `GET /voices` — report installed Windows speech voices
+- `POST /speak` — test the selected local speech voice
 - `GET /memories` — list saved memories
 - `GET /settings` and `POST /settings` — read and save preferences
 
-Gemini text-to-speech is disabled by default in the Tauri service so ordinary chat does not trigger additional TTS API requests. It can be enabled through the settings endpoint.
+Spoken replies use Windows System.Speech locally and do not make an additional Gemini TTS request. Arcana looks for an installed English (United Kingdom) male voice or Russian (Russia) male voice. If one is missing, install the corresponding speech voice under Windows Settings → Time & language → Speech, then restart Arcana. Microphone input uses browser speech recognition when the WebView provides it and falls back to the bundled Vosk offline recognizer when possible.
 
 ## Legacy Qt desktop fallback
 

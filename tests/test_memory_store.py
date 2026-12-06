@@ -19,3 +19,50 @@ class MemoryStoreTests(unittest.TestCase):
                 self.assertEqual(store.search_memories("", limit=10), [])
             finally:
                 store.close()
+
+    def test_conversations_keep_separate_histories(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(str(Path(directory) / "jarvis.db"))
+            try:
+                first = store.create_conversation()
+                second = store.create_conversation()
+                store.add_message("user", "First chat", first)
+                store.add_message("assistant", "First reply", first)
+                store.add_message("user", "Second chat", second)
+
+                self.assertEqual(
+                    store.recent_history(10, first),
+                    [("user", "First chat"), ("assistant", "First reply")],
+                )
+                self.assertEqual(store.recent_history(10, second), [("user", "Second chat")])
+                self.assertEqual(len(store.list_conversations()), 2)
+                self.assertTrue(store.delete_conversation(first))
+                self.assertEqual(store.recent_history(10, first), [])
+            finally:
+                store.close()
+
+    def test_legacy_messages_are_migrated(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "jarvis.db"
+            import sqlite3
+            connection = sqlite3.connect(database)
+            connection.execute(
+                "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "role TEXT NOT NULL, content TEXT NOT NULL, "
+                "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+            )
+            connection.execute("INSERT INTO messages(role, content) VALUES ('user', 'Old message')")
+            connection.commit()
+            connection.close()
+
+            store = MemoryStore(str(database))
+            try:
+                conversations = store.list_conversations()
+                self.assertEqual(len(conversations), 1)
+                self.assertEqual(conversations[0]["title"], "Previous conversation")
+                self.assertEqual(
+                    store.recent_history(10, conversations[0]["id"]),
+                    [("user", "Old message")],
+                )
+            finally:
+                store.close()
