@@ -10,6 +10,7 @@ export default function App() {
   const [status, setStatus] = useState("Connecting…");
   const [busy, setBusy] = useState(false);
   const [memories, setMemories] = useState<{id:number;text:string}[]>([]);
+  const [settings,setSettings]=useState({accent:"#b49aff",voice_profile:"British Female",voice_style:"Natural",response_style:"Balanced",voice_enabled:true});
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
   const [activeTab, setActiveTab] = useState("Voice");
@@ -17,7 +18,7 @@ export default function App() {
   const [cursor, setCursor] = useState({ x: 50, y: 42 });
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { fetch(`${API}/health`).then(r=>r.json()).then(d=>setStatus(d.ready?"Arcana ready":d.message)).catch(()=>setStatus("Start Arcana service to connect")); fetch(`${API}/messages`).then(r=>r.json()).then(rows=>setMessages(rows.map((m:any)=>({role:m.role==="user"?"you":"arcana",text:m.text})))).catch(()=>{}); }, []);
+  useEffect(() => { fetch(`${API}/settings`).then(r=>r.json()).then(d=>{setSettings(d);setAccent(d.accent)}).catch(()=>{}); fetch(`${API}/health`).then(r=>r.json()).then(d=>setStatus(d.ready?"Arcana ready":d.message)).catch(()=>setStatus("Start Arcana service to connect")); fetch(`${API}/messages`).then(r=>r.json()).then(rows=>setMessages(rows.map((m:any)=>({role:m.role==="user"?"you":"arcana",text:m.text})))).catch(()=>{}); }, []);
   useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages]);
   async function send() {
     const value = draft.trim();
@@ -27,14 +28,17 @@ export default function App() {
     catch(e) { setMessages(m=>[...m,{role:"arcana",text:`Could not reach Arcana service: ${String(e)}`}]); } finally {setBusy(false)}
   }
 
+  async function listenOnce(){setListening(true);try{const r=await fetch(`${API}/listen`,{method:"POST"});const d=await r.json();if(!r.ok)throw new Error(d.detail);setDraft(d.text);setStatus("Heard you");}catch(e){setStatus(String(e))}finally{setListening(false)}}
+  async function openTab(tab:string){setActiveTab(tab);if(tab==="Memory"){try{setMemories(await (await fetch(`${API}/memories`)).json())}catch{}}}
+  async function save(){try{const d=await (await fetch(`${API}/settings`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(settings)})).json();setSettings(d);setAccent(d.accent);setStatus("Settings saved")}catch(e){setStatus(String(e))}}
   return <main className="app" style={{ "--accent": accent, "--mx": cursor.x + "%", "--my": cursor.y + "%" } as React.CSSProperties}
     onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); setCursor({ x: ((e.clientX-r.left)/r.width)*100, y: ((e.clientY-r.top)/r.height)*100 }); }}>
     <div className="ambient" />
     <aside className="rail glass">
       <div className="brandMark"><Sparkles size={22}/></div>
       <div className="railRule"/>
-      {["Voice", "Tools", "Memory", "Links"].map((tab, i) => <button key={tab} className={activeTab===tab?"nav active":"nav"} onClick={()=>setActiveTab(tab)}><span>{[<AudioLines/>,<Command/>,<Waves/>,<Activity/>][i]}</span>{tab}</button>)}
-      <button className="nav bottom" onClick={()=>setActiveTab("Settings")}><Settings2/><span>Settings</span></button>
+      {["Voice", "Tools", "Memory", "Links"].map((tab, i) => <button key={tab} className={activeTab===tab?"nav active":"nav"} onClick={()=>openTab(tab)}><span>{[<AudioLines/>,<Command/>,<Waves/>,<Activity/>][i]}</span>{tab}</button>)}
+      <button className="nav bottom" onClick={()=>openTab("Settings")}><Settings2/><span>Settings</span></button>
     </aside>
     <section className="workspace">
       <header className="topbar">
@@ -50,7 +54,7 @@ export default function App() {
         <div className="chatHead"><h2>Conversation</h2><span>PRIVATE ON THIS DEVICE</span></div>
         {messages.length===0 ? <div className="empty">Your conversation will appear here.</div> :
           <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><b>{m.role==="you"?"YOU":"ARCANA"}</b><p>{m.text}</p></article>)}<div ref={endRef}/></div>}
-        <div className="composer"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Message Arcana…" aria-label="Message Arcana"/><button className="soft" onClick={()=>setListening(!listening)}>{listening?<MicOff/>:<Mic/>}<span>{listening?"STOP":"LISTEN"}</span></button><button className="send" onClick={send} disabled={busy}><Send/><span>{busy?"THINKING":"SEND"}</span></button></div>
+        <div className="composer"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Message Arcana…" aria-label="Message Arcana"/><button className="soft" onClick={listenOnce}>{listening?<MicOff/>:<Mic/>}<span>{listening?"STOP":"LISTEN"}</span></button><button className="send" onClick={send} disabled={busy}><Send/><span>{busy?"THINKING":"SEND"}</span></button></div>
       </section>
       <footer><span>Arcana <em>is here when you need her.</em></span><button onClick={()=>setAccent(accent==="#b49aff"?"#83e7e4":"#b49aff")}>CHANGE ACCENT</button></footer>
     </section>
