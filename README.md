@@ -17,7 +17,6 @@ Install:
 From the repository root, install the frontend and Python sidecar dependencies:
 
 ```powershell
-npm ci
 py -3.11 -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install -r requirements-tauri.txt
