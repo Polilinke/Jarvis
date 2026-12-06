@@ -22,6 +22,7 @@ from memory.store import MemoryStore
 from providers.gemini import GeminiProvider
 from providers.live_voice import run_live_session
 from providers.voice import listen_for_wake_word, listen_once, speak
+from providers.gemini_tts import GeminiTTS, VOICE_PROFILES, VOICE_STYLES
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -41,6 +42,13 @@ class ArcanaBridge(QObject):
         self.settings = self._read_settings()
         self._accent = self.settings.get("accent", "#a98bff")
         self.assistant.provider.response_style = self.settings.get("response_style", "Balanced")
+        self._voice_profile = self.settings.get("voice_profile", "British Female")
+        if self._voice_profile not in VOICE_PROFILES:
+            self._voice_profile = "British Female"
+        self._voice_style = self.settings.get("voice_style", "Natural")
+        if self._voice_style not in VOICE_STYLES:
+            self._voice_style = "Natural"
+        self.tts = GeminiTTS(self.assistant.provider.client)
         self._voice_enabled = bool(self.settings.get("voice_enabled", True))
         self._live_active = False
         self._system_audio_active = False
@@ -76,16 +84,12 @@ class ArcanaBridge(QObject):
         self._refresh_metrics()
 
     @Property(str, notify=stateChanged)
-    def voiceName(self):
-        return str(self.settings.get("voice_name", ""))
+    def voiceProfile(self):
+        return self._voice_profile
 
-    @Property(int, notify=stateChanged)
-    def voiceRate(self):
-        return int(self.settings.get("voice_rate", 0))
-
-    @Property(int, notify=stateChanged)
-    def voiceVolume(self):
-        return int(self.settings.get("voice_volume", 100))
+    @Property(str, notify=stateChanged)
+    def voiceStyle(self):
+        return self._voice_style
 
     @Property(str, notify=stateChanged)
     def responseStyle(self):
@@ -275,12 +279,15 @@ class ArcanaBridge(QObject):
 
     def _live_worker(self, stop):
         try:
+            profile = VOICE_PROFILES.get(self._voice_profile, VOICE_PROFILES["British Female"])
             run_live_session(
                 self.assistant.provider.client,
                 stop,
                 lambda text: self.workerEvent.emit("status", text),
                 lambda who, text: self.workerEvent.emit("transcript", (who, text)),
                 lambda who, level: self.workerEvent.emit("level", (who, level)),
+                voice_name=profile["live_voice"],
+                voice_style=profile["live_style"],
             )
             error = None
         except Exception as exc:
@@ -348,16 +355,57 @@ class ArcanaBridge(QObject):
         if self._wake_enabled and not self._busy and not self._live_active:
             self.listen()
 
-    @Slot(str, int, int, str)
-    def saveSettings(self, voice_name, rate, volume, response_style):
+    @Slot(str, str, str)
+    def saveSettings(self, voice_profile, response_style, voice_style):
+        if voice_profile not in VOICE_PROFILES or voice_style not in VOICE_STYLES:
+            return
+        self._voice_profile = voice_profile
+        self._voice_style = voice_style
         self.settings.update({
-            "voice_name": voice_name.strip(), "voice_rate": int(rate),
-            "voice_volume": int(volume), "response_style": response_style,
+            "voice_profile": voice_profile,
+            "voice_style": voice_style,
+            "response_style": response_style,
         })
         self.assistant.provider.response_style = response_style
         self._save_settings()
-        self._status = "Settings saved"
+        self._status = "Voice settings saved"
         self.stateChanged.emit()
+
+    @Slot(str, str)
+    def previewVoice(self, voice_profile, voice_style):
+        if voice_profile not in VOICE_PROFILES or voice_style not in VOICE_STYLES:
+            return
+        self._status = "Preparing voice preview…"
+        self.stateChanged.emit()
+        threading.Thread(
+            target=self._tts_worker,
+            args=("Hello, I'm Arcana. It's lovely to speak with you.", voice_profile, voice_style),
+            daemon=True,
+        ).start()
+
+    def _speak_tts_async(self, text):
+        threading.Thread(
+            target=self._tts_worker,
+            args=(text, self._voice_profile, self._voice_style),
+            daemon=True,
+        ).start()
+
+    def _tts_worker(self, text, voice_profile, voice_style):
+        try:
+            self.tts.speak(text, voice_profile, voice_style)
+            self.workerEvent.emit("tts_done", None)
+        except Exception as exc:
+            # Keep spoken replies available if Google TTS is temporarily unreachable.
+            try:
+                speak(
+                    text,
+                    self.settings.get("voice_name", ""),
+                    int(self.settings.get("voice_rate", 0)),
+                    int(self.settings.get("voice_volume", 100)),
+                )
+                self.workerEvent.emit("tts_fallback", str(exc))
+            except Exception as fallback_exc:
+                self.workerEvent.emit("tts_failed", f"{exc}; Windows voice fallback: {fallback_exc}")
 
     @Slot(str)
     def loadMemories(self, query):
@@ -461,14 +509,20 @@ class ArcanaBridge(QObject):
             self._status = "Good to see you" if not should_exit else "Closing Arcana…"
             self.stateChanged.emit()
             if self._voice_enabled and reply:
-                settings = self.settings
-                threading.Thread(
-                    target=speak,
-                    args=(reply, settings.get("voice_name", ""), int(settings.get("voice_rate", 0)), int(settings.get("voice_volume", 100))),
-                    daemon=True,
-                ).start()
+                self._speak_tts_async(reply)
             if should_exit:
                 QTimer.singleShot(150, QApplication.quit)
+        elif kind == "tts_done":
+            self._status = "Voice ready"
+            self.stateChanged.emit()
+        elif kind == "tts_fallback":
+            self._status = "Google voice unavailable; using Windows voice"
+            self._add_message("SYSTEM", "Natural Google voice was unavailable, so Arcana used the Windows voice for this reply.")
+            self.stateChanged.emit()
+        elif kind == "tts_failed":
+            self._status = "Couldn't play voice"
+            self._add_message("SYSTEM", f"Couldn't play spoken reply: {payload}")
+            self.stateChanged.emit()
         elif kind == "heard":
             self._listening = False
             text, error = payload
