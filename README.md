@@ -18,7 +18,10 @@ From the repository root, install the frontend and Python sidecar dependencies:
 
 ```powershell
 npm ci
-py -3.11 -m pip install -r requirements-tauri.txt
+py -3.11 -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements-tauri.txt
+npm ci
 ```
 
 Create a `.env` file in the repository root for development:
@@ -38,6 +41,8 @@ Create Windows installers:
 ```powershell
 npm run tauri:build
 ```
+
+Keep the same virtual environment activated when running the Tauri commands so the build script uses the Python packages installed above.
 
 The sidecar build creates `src-tauri/binaries/arcana-service-x86_64-pc-windows-msvc.exe` automatically. It is generated locally and is intentionally not committed. The build script uses the active Python environment, so install `requirements-tauri.txt` into that same environment before running the Tauri commands.
 
