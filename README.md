@@ -27,7 +27,7 @@ The Qt interface adds a larger one-time download during installation. In GitHub 
 
 ## Desktop features
 
-The always-visible conversation and voice core stay uncluttered. The side buttons open Settings, Tools, Memories, and Connections when needed. The central rings react to microphone input during Live Talk, Arcana's Live voice output, and optional PC speaker level monitoring. Choose an accent color from the header or Settings.
+The always-visible conversation and voice core stay uncluttered. The side buttons open Settings, Tools, Memories, and Connections when needed. The central rings react to microphone input during Live Talk, Arcana's Live voice output, and optional PC speaker level monitoring. Choose an accent color from the header or Settings. In Settings, choose a British female/male or Russian female/male voice and preview it. Spoken chat replies use Gemini's natural TTS; Live Talk uses the closest built-in Live voice.
 
 **LISTEN** transcribes one phrase locally with Vosk, then sends the recognized text to Gemini. **LIVE** streams microphone audio to Gemini while active and plays Gemini's spoken replies. **VOICE ON/OFF** controls spoken replies to typed chat. **Hey Arcana** wake word listening is off by default and runs locally with Vosk when enabled.
 
@@ -41,4 +41,4 @@ The **Connections** drawer can sign in to Google with read-only Calendar, Drive 
 
 ## Privacy
 
-Typed chat sends your text, recent conversation history, and relevant saved memories to Gemini. **LISTEN** captures audio only after you press it; Vosk transcribes locally and sends only recognized text. **LIVE** sends microphone audio to Google while active and does not save audio in Arcana. **Wake word** listening is local. **PC AUDIO METER** measures local speaker volume only while enabled and never saves or uploads the captured audio. Spoken typed-chat replies use the Windows text-to-speech voice.
+Typed chat sends your text, recent conversation history, and relevant saved memories to Gemini. When spoken replies are enabled, the reply text is also sent to Gemini TTS to create the selected voice; this uses additional Gemini API quota. **LISTEN** captures audio only after you press it; Vosk transcribes locally and sends only recognized text. **LIVE** sends microphone audio to Google while active and does not save audio in Arcana. **Wake word** listening is local. **PC AUDIO METER** measures local speaker volume only while enabled and never saves or uploads the captured audio. Spoken typed-chat replies use the Windows text-to-speech voice.
