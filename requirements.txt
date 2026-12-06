@@ -29,3 +29,4 @@ SpeechRecognition[audio,vosk]==3.18.0
 google-api-python-client==2.203.0
 google-auth-oauthlib==1.5.0
 soundcard==0.4.6
+PySide6==6.12.1
