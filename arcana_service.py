@@ -2,13 +2,21 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import os
+import platform
+import shutil
+import socket
+import urllib.request
+import xml.etree.ElementTree as ET
 import subprocess
 import sys
 import threading
 from pathlib import Path
 from typing import Any
+
+import psutil
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -59,6 +67,19 @@ class ConversationRequest(BaseModel):
 
 class RenameRequest(BaseModel):
     title: str
+
+
+class TaskCreate(BaseModel):
+    title: str
+    due_at: str | None = None
+    priority: str = "Normal"
+
+
+class TaskUpdate(BaseModel):
+    title: str | None = None
+    due_at: str | None = None
+    priority: str | None = None
+    completed: bool | None = None
 
 
 class SettingsRequest(BaseModel):
@@ -188,6 +209,9 @@ async def startup() -> None:
 
     from memory.store import MemoryStore
     store = MemoryStore(str(DATABASE_FILE))
+    with store._lock:
+        store.connection.execute("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, due_at TEXT, priority TEXT NOT NULL DEFAULT 'Normal', completed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        store.connection.commit()
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key:
         from brain.assistant import Jarvis
@@ -316,6 +340,109 @@ async def voices() -> dict[str, Any]:
             for profile in ("British Male", "Russian Male")
         },
     }
+
+
+
+@app.get("/tasks")
+async def list_tasks() -> list[dict[str, Any]]:
+    if store is None:
+        return []
+    def read() -> list[dict[str, Any]]:
+        with store._lock:
+            rows = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at FROM tasks ORDER BY completed ASC, id DESC").fetchall()
+        return [{**dict(row), "completed": bool(row["completed"])} for row in rows]
+    return await asyncio.to_thread(read)
+
+
+@app.post("/tasks")
+async def create_task(request: TaskCreate) -> dict[str, Any]:
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    title = request.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Task title cannot be empty.")
+    if request.priority not in ("Low", "Normal", "High"):
+        raise HTTPException(status_code=400, detail="Invalid task priority.")
+    def write() -> dict[str, Any]:
+        with store._lock:
+            cursor = store.connection.execute("INSERT INTO tasks(title, due_at, priority) VALUES (?, ?, ?)", (title[:240], request.due_at, request.priority))
+            store.connection.commit()
+            row = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at FROM tasks WHERE id=?", (cursor.lastrowid,)).fetchone()
+        return {**dict(row), "completed": bool(row["completed"])}
+    return await asyncio.to_thread(write)
+
+
+@app.patch("/tasks/{task_id}")
+async def update_task(task_id: int, request: TaskUpdate) -> dict[str, bool]:
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    updates = request.model_dump(exclude_unset=True)
+    if not updates:
+        return {"success": True}
+    if "priority" in updates and updates["priority"] not in ("Low", "Normal", "High"):
+        raise HTTPException(status_code=400, detail="Invalid task priority.")
+    if "title" in updates:
+        updates["title"] = str(updates["title"] or "").strip()[:240]
+        if not updates["title"]:
+            raise HTTPException(status_code=400, detail="Task title cannot be empty.")
+    if not set(updates).issubset({"title", "due_at", "priority", "completed"}):
+        raise HTTPException(status_code=400, detail="Invalid task fields.")
+    def write() -> bool:
+        with store._lock:
+            assignments = ", ".join(key + "=?" for key in updates)
+            values = [int(value) if key == "completed" else value for key, value in updates.items()]
+            cursor = store.connection.execute("UPDATE tasks SET " + assignments + " WHERE id=?", (*values, task_id))
+            store.connection.commit()
+        return cursor.rowcount > 0
+    if not await asyncio.to_thread(write):
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return {"success": True}
+
+
+@app.delete("/tasks/{task_id}")
+async def remove_task(task_id: int) -> dict[str, bool]:
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    def write() -> bool:
+        with store._lock:
+            cursor = store.connection.execute("DELETE FROM tasks WHERE id=?", (task_id,))
+            store.connection.commit()
+        return cursor.rowcount > 0
+    if not await asyncio.to_thread(write):
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return {"success": True}
+
+
+def _fetch_news() -> list[dict[str, str]]:
+    request = urllib.request.Request("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en", headers={"User-Agent": "ArcanaDesktop/0.2"})
+    with urllib.request.urlopen(request, timeout=12) as response:
+        root = ET.fromstring(response.read(2_000_000))
+    items: list[dict[str, str]] = []
+    for node in root.findall("./channel/item")[:30]:
+        source_node = node.find("source")
+        source = source_node.text.strip() if source_node is not None and source_node.text else "Google News"
+        description = node.findtext("description", default="")
+        summary = " ".join(ET.fromstring("<root>" + description + "</root>").itertext()).strip() if description else ""
+        items.append({"title": html.unescape(node.findtext("title", default="").strip()), "link": node.findtext("link", default="").strip(), "published": node.findtext("pubDate", default="").strip()[:25], "source": source, "summary": html.unescape(summary)[:320]})
+    return items
+
+
+@app.get("/news")
+async def news() -> dict[str, Any]:
+    try:
+        return {"items": await asyncio.to_thread(_fetch_news), "source": "Google News RSS"}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="News feed unavailable: " + str(exc)) from exc
+
+
+@app.get("/desktop/status")
+async def desktop_status() -> dict[str, Any]:
+    try:
+        memory = psutil.virtual_memory()
+        disk = shutil.disk_usage(Path.home().anchor or "/")
+        return {"platform": platform.platform(), "hostname": socket.gethostname(), "cpu_percent": psutil.cpu_percent(interval=0.15), "memory_percent": round(memory.percent, 1), "memory_used_gb": round(memory.used / (1024 ** 3), 2), "memory_total_gb": round(memory.total / (1024 ** 3), 2), "disk_free_gb": round(disk.free / (1024 ** 3), 1), "disk_total_gb": round(disk.total / (1024 ** 3), 1)}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="System status unavailable: " + str(exc)) from exc
 
 
 @app.get("/memories")
