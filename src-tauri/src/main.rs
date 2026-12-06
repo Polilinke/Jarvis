@@ -21,6 +21,8 @@ fn main() {
                 .shell()
                 .sidecar("arcana-service")?
                 .args(["--host", "127.0.0.1", "--port", "8765"])
+                .set_process_group(true)
+                .kill_on_drop(true)
                 .env("ARCANA_DATA_DIR", data_dir)
                 .spawn()?;
 
@@ -49,7 +51,7 @@ fn main() {
         if matches!(event, RunEvent::Exit) {
             if let Some(state) = handle.try_state::<ArcanaServiceChild>() {
                 if let Ok(mut guard) = state.0.lock() {
-                    if let Some(mut child) = guard.take() {
+                    if let Some(child) = guard.take() {
                         let _ = child.kill();
                     }
                 }
