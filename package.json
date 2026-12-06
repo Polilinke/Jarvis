@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "sidecar:build": "python scripts/build_sidecar.py",
+    "tauri:dev": "python scripts/build_sidecar.py && tauri dev",
+    "tauri:build": "python scripts/build_sidecar.py && tauri build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.8.0",
