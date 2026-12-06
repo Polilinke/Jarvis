@@ -91,3 +91,10 @@ The terminal assistant remains available with `venv\Scripts\python.exe main.py`.
 Typed chat sends the message, recent conversation history, and relevant saved memories to Gemini. The local database remains on this device. **LISTEN** captures audio only after it is requested; Vosk performs transcription locally and only the recognized text is sent to Gemini when you submit it. The service binds to the loopback interface and is started and stopped with the Tauri application.
 
 The Qt fallback retains its existing Live Talk, wake-word, Google account-connection, weather, and PC audio-meter features. Those Qt-only features are not yet exposed in the Tauri interface.
+
+
+## Arcana 2.0 workspace modules
+
+The current desktop branch includes a local workspace for persistent tasks, a Google News RSS headline feed with topic filters, quick utilities, a custom local wallpaper, and basic Windows system metrics (CPU, memory, disk and host name). Tasks are stored in the existing local SQLite database. News requires an internet connection.
+
+The Integrations page currently provides safe web shortcuts; Gmail, Calendar, Drive, Docs, Tasks and Instagram OAuth/API access is not connected yet. The Remote page is a secure-access placeholder: remote screen viewing/control and native screen capture are deliberately not exposed until authenticated device pairing, encrypted transport, explicit session consent and a tested capture/control implementation are available. Desktop status currently reports system metrics only and does not record or capture the screen.
