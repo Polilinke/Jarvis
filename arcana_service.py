@@ -159,18 +159,31 @@ def _speak_reply(text: str, profile: str, style: str = "Natural") -> None:
 async def startup() -> None:
     global store, assistant, settings
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    env_files = [Path.cwd() / ".env"]
-    if getattr(sys, "frozen", False):
-        executable_dir = Path(sys.executable).resolve().parent
-        env_files.extend([
-            executable_dir / ".env", executable_dir.parent / ".env",
-            executable_dir.parent.parent / ".env",
-        ])
-    else:
-        env_files.append(ROOT / ".env")
+    # Tauri may launch the frozen sidecar with its working directory set
+    # to src-tauri, the install directory, or another runtime folder. Search
+    # parent directories as well as the sidecar and app-data directories so
+    # a project-root .env is found reliably during development.
+    env_files: list[Path] = []
+    search_roots = [Path.cwd(), ROOT, Path(sys.executable).resolve().parent]
+    for root in search_roots:
+        current = root.resolve()
+        for _ in range(7):
+            candidate = current / ".env"
+            if candidate not in env_files:
+                env_files.append(candidate)
+            if current.parent == current:
+                break
+            current = current.parent
     env_files.append(DATA_DIR / ".env")
     for env_file in env_files:
-        load_dotenv(env_file, override=False)
+        if env_file.is_file():
+            load_dotenv(env_file, override=False)
+    if not os.getenv("GEMINI_API_KEY", "").strip():
+        print(
+            "Arcana: GEMINI_API_KEY was not found. Checked .env files beside "
+            "the working directory, sidecar, parent folders, and app data.",
+            file=sys.stderr,
+        )
     settings = _read_settings()
 
     from memory.store import MemoryStore
