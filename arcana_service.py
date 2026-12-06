@@ -124,8 +124,8 @@ def _installed_voices() -> list[dict[str, str]]:
         return []
 
 
-def _voice_for_profile(profile: str) -> str:
-    voices = _installed_voices()
+def _voice_for_profile(profile: str, voices: list[dict[str, str]] | None = None) -> str:
+    voices = voices if voices is not None else _installed_voices()
     if profile == "Russian Male":
         culture, gender = "ru-RU", "Male"
     else:
@@ -299,8 +299,8 @@ async def voices() -> dict[str, Any]:
         "voices": installed,
         "profiles": {
             profile: {
-                "available": bool(_voice_for_profile(profile)),
-                "voice_name": _voice_for_profile(profile) or None,
+                "available": bool(_voice_for_profile(profile, installed)),
+                "voice_name": _voice_for_profile(profile, installed) or None,
             }
             for profile in ("British Male", "Russian Male")
         },
