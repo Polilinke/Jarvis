@@ -509,7 +509,7 @@ ApplicationWindow {
                                         id: memoryRow
                                         anchors.fill: parent; anchors.margins: 9; spacing: 8
                                         Text { text: modelData.text; color: "#ddd7e7"; font.family: "Segoe UI"; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                                        ToolButton { text: "×"; onClicked: bridge.forgetMemory(modelData.id); contentItem: Text { text: parent.text; color: "#b9a8d8"; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }; background: Rectangle { color: "transparent" } }
+                                        ToolButton { text: "×"; onClicked: bridge.forgetMemory(modelData.id); contentItem: Text { text: parent.text; color: "#b9a8d8"; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } background: Rectangle { color: "transparent" } }
                                     }
                                 }
                             }
