@@ -10,6 +10,7 @@ import re
 import shutil
 import socket
 import urllib.request
+import urllib.parse
 import xml.etree.ElementTree as ET
 import subprocess
 import sys
@@ -414,8 +415,13 @@ async def remove_task(task_id: int) -> dict[str, bool]:
     return {"success": True}
 
 
-def _fetch_news() -> list[dict[str, str]]:
-    request = urllib.request.Request("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en", headers={"User-Agent": "ArcanaDesktop/0.2"})
+def _fetch_news(category: str = "Top") -> list[dict[str, str]]:
+    queries = {"India": "India", "World": "world", "Technology": "technology", "Science": "science", "Business": "business", "Health": "health"}
+    params = {"hl": "en-IN", "gl": "IN", "ceid": "IN:en"}
+    if category in queries:
+        params["q"] = queries[category]
+    url = "https://news.google.com/rss?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(url, headers={"User-Agent": "ArcanaDesktop/0.2"})
     with urllib.request.urlopen(request, timeout=12) as response:
         root = ET.fromstring(response.read(2_000_000))
     items: list[dict[str, str]] = []
@@ -429,9 +435,11 @@ def _fetch_news() -> list[dict[str, str]]:
 
 
 @app.get("/news")
-async def news() -> dict[str, Any]:
+async def news(category: str = "Top") -> dict[str, Any]:
+    if category not in ("Top", "India", "World", "Technology", "Science", "Business", "Health"):
+        raise HTTPException(status_code=400, detail="Unsupported news category.")
     try:
-        return {"items": await asyncio.to_thread(_fetch_news), "source": "Google News RSS"}
+        return {"items": await asyncio.to_thread(_fetch_news, category), "source": "Google News RSS", "category": category}
     except Exception as exc:
         raise HTTPException(status_code=502, detail="News feed unavailable: " + str(exc)) from exc
 
