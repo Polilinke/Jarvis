@@ -62,7 +62,6 @@ ApplicationWindow {
         x: root.width * 0.34 - width / 2; y: -360
         ShapePath {
             startX: 310; startY: 0
-            closed: true
             strokeWidth: 0
             fillGradient: RadialGradient {
                 centerX: 310; centerY: 310; centerRadius: 310
@@ -79,7 +78,6 @@ ApplicationWindow {
         x: root.width * 0.75 - width / 2; y: root.height * 0.57 - height / 2
         ShapePath {
             startX: 340; startY: 0
-            closed: true
             strokeWidth: 0
             fillGradient: RadialGradient {
                 centerX: 340; centerY: 340; centerRadius: 340
