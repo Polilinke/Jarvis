@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import { CalendarClock, CheckCircle2, Clock3, ExternalLink, FileText, Globe2, HardDrive, Monitor, Plus, RefreshCw, Trash2, Cpu, MemoryStick, Timer, CloudSun, ShieldCheck } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CalendarClock, CheckCircle2, Clock3, ExternalLink, Globe2, HardDrive, Monitor, Plus, RefreshCw, Trash2, Cpu, MemoryStick, Timer, ShieldCheck } from "lucide-react";
 
 const API = "http://127.0.0.1:8765";
 type Task = { id: number; title: string; due_at: string | null; priority: string; completed: boolean; created_at: string };
 type NewsItem = { title: string; source: string; link: string; published: string; summary: string };
 type DesktopStatus = { platform: string; hostname: string; cpu_percent: number | null; memory_percent: number | null; memory_used_gb: number | null; memory_total_gb: number | null; disk_free_gb: number; disk_total_gb: number };
 
-function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: React.ReactNode }) {
+function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: ReactNode }) {
   return <div className="page-title"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>;
 }
 
