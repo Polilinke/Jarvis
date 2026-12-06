@@ -197,7 +197,7 @@ class ArcanaBridge(QObject):
     def setAccent(self, color):
         if not color.startswith("#") or len(color) not in (7, 9):
             return
-        self._accent = color[:7]
+        self._accent = "#" + color[-6:]
         self.settings["accent"] = self._accent
         self._save_settings()
         self.stateChanged.emit()
@@ -537,9 +537,10 @@ def enable_windows_acrylic(window):
     try:
         hwnd = int(window.winId())
         value = ctypes.c_int(3)  # DWMSBT_TRANSIENTWINDOW / Desktop Acrylic on Windows 11
-        result = ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            hwnd, 38, ctypes.byref(value), ctypes.sizeof(value)
-        )
+        setter = ctypes.windll.dwmapi.DwmSetWindowAttribute
+        setter.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+        setter.restype = ctypes.c_long
+        result = setter(ctypes.c_void_p(hwnd), 38, ctypes.byref(value), ctypes.sizeof(value))
         return result == 0
     except (AttributeError, OSError, TypeError, ValueError):
         return False
