@@ -177,8 +177,15 @@ export default function App() {
       setDraft(transcript);
     };
     recognition.onerror = (event: any) => {
-      setStatus(`Microphone: ${event.error || "recognition failed"}`);
-      setListening(false);
+      const error = event.error || "recognition failed";
+      if (error !== "not-allowed" && error !== "service-not-allowed") {
+        setStatus("Browser speech recognition unavailable; trying offline microphone…");
+        setListening(true);
+        void listenOffline();
+      } else {
+        setStatus("Microphone permission was denied. Allow microphone access for Arcana in Windows settings.");
+        setListening(false);
+      }
     };
     recognition.onend = () => { setListening(false); setStatus("Ready"); };
     recognitionRef.current = recognition;
@@ -217,6 +224,7 @@ export default function App() {
 
   async function testVoice() {
     try {
+      await saveSettings();
       const response = await fetch(`${API}/speak`, { method: "POST" });
       if (!response.ok) throw new Error("Voice test failed.");
       setStatus("Playing voice test");
