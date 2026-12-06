@@ -1,6 +1,6 @@
 # Arcana
 
-A Gemini-powered terminal assistant with local, persistent memory.
+A Gemini-powered voice companion with a redesigned desktop dashboard and local, persistent memory.
 
 ## Start
 
@@ -18,12 +18,14 @@ Click **LISTEN** for offline push-to-talk transcription; recognized text is
 sent as a normal Gemini chat message. Click **VOICE ON** to mute or unmute
 Windows spoken replies to typed chat.
 
-Click **LIVE TALK** for a real-time spoken conversation with Gemini 4 Live. The animated voice rings respond separately to microphone input and Arcana’s speech. Use **THEME** at the bottom of the window to choose and save an accent color. **WAKE WORD** is off by default; when enabled, Vosk listens locally for “Hey Arcana” and then starts a one phrase recording. Use the button again to stop standby listening. Arcana asks before opening apps and websites.
+Click **LIVE** for a real-time spoken conversation with Gemini 4 Live. The central rings respond separately to your microphone, Arcana’s speech, and optional PC speaker audio. Use **COLORS** in the top bar to choose a preset or custom accent. Drag the dotted grip on a dashboard card to move it up or down; use Settings to show or hide the side panels. The app uses a translucent Windows backdrop where supported and a dark glass-style fallback elsewhere. **WAKE WORD** is off by default; when enabled, Vosk listens locally for “Hey Arcana” and then starts a one phrase recording. Use the button again to stop standby listening. Arcana asks before opening apps and websites.
 While this mode is active, microphone audio streams to Google and spoken replies
 play through your default audio output. It uses medium background reasoning.
 Click **LIVE STOP** to end the session. The default Windows microphone must be
 available. First use of LISTEN downloads an offline English speech model
 (about 36 MB) into data/.
+
+Use **START MONITOR** in the System Audio card to make the third ring react to what your PC is playing. It captures speaker loopback only while enabled, calculates a live level on this PC, and does not save or send the audio. It requires Windows to expose a loopback device.
 
 Conversation history and long-term notes are stored locally in `data/jarvis.db`.
 Use `/help` in the app for memory controls. `/clear` only removes conversation
@@ -35,7 +37,7 @@ The **CONNECTIONS** panel can sign in to Google with read-only access for Calend
 
 ## Privacy
 
-Arcana stores its database locally. Typed chat sends your text, recent
+Arcana stores its database locally. The optional System Audio monitor measures speaker volume locally only while enabled; it never saves or uploads the captured audio. Typed chat sends your text, recent
 conversation history, and relevant saved memories to Gemini. **LISTEN** captures
 audio only after you press it; Vosk transcribes locally and sends only the
 recognized text. **WAKE WORD** listens for its phrase on this PC using Vosk; standby audio is not uploaded. **LIVE TALK** streams microphone audio to Google while active
