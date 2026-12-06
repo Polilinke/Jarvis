@@ -136,13 +136,6 @@ def _voice_for_profile(profile: str, voices: list[dict[str, str]] | None = None)
          and voice["gender"].lower() == gender.lower()),
         None,
     )
-    if selected:
-        return selected
-    # A language-matched voice is preferable to a random gender match.
-    selected = next(
-        (voice["name"] for voice in voices if voice["culture"].lower().startswith(culture.lower())),
-        None,
-    )
     return selected or ""
 
 
@@ -150,6 +143,11 @@ def _speak_reply(text: str, profile: str, style: str = "Natural") -> None:
     try:
         from providers.voice import speak
         voice_name = _voice_for_profile(profile)
+        if not voice_name:
+            raise RuntimeError(
+                f"No installed {profile} Windows speech voice was found. "
+                "Install the matching language and male voice in Windows Settings."
+            )
         rate = -1 if style == "Warm & relaxed" else (1 if style == "Bright & expressive" else 0)
         with voice_lock:
             speak(text, voice_name=voice_name, rate=rate)
