@@ -211,7 +211,7 @@ class JarvisApp(tk.Tk):
             if self.show_right: self.right_frame.grid()
             else: self.right_frame.grid_remove()
 
-    def _hex_mix(color, mix):
+    def _hex_mix(self, color, mix):
         rgb=[int(color.lstrip("#")[i:i+2],16) for i in (0,2,4)]
         return "#" + "".join(f"{round(ch+(255-ch)*mix):02x}" for ch in rgb)
 
