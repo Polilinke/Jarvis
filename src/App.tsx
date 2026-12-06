@@ -10,7 +10,7 @@ export default function App() {
   const [status, setStatus] = useState("Connecting…");
   const [busy, setBusy] = useState(false);
   const [memories, setMemories] = useState<{id:number;text:string}[]>([]);
-  const [settings,setSettings]=useState({accent:"#b49aff",voice_profile:"British Female",voice_style:"Natural",response_style:"Balanced",voice_enabled:true});
+  const [settings,setSettings]=useState({accent:"#b49aff",voice_profile:"British Female",voice_style:"Natural",response_style:"Balanced",voice_enabled:false});
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
   const [activeTab, setActiveTab] = useState("Voice");
@@ -56,7 +56,9 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    const node = endRef.current;
+    if (node) node.scrollIntoView({ behavior: "smooth" });
+    return undefined;
   }, [messages]);
   async function send() {
     const value = draft.trim();
