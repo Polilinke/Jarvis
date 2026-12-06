@@ -418,14 +418,32 @@ ApplicationWindow {
                             id: settingsColumn
                             anchors.fill: parent; anchors.margins: 16; spacing: 12
                             Text { text: "VOICE"; color: accent; font.family: "Segoe UI"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.5 }
-                            TextField { id: voiceName; Layout.fillWidth: true; placeholderText: "Windows voice name (blank = default)"; text: bridge.voiceName; color: "#eee8f7"; background: Rectangle { radius: 10; color: "#48100e18"; border.color: "#2fffffff" } }
+                            Text { text: "Choose Arcana's natural speaking voice"; color: "#c6c0d0"; font.pixelSize: 11 }
+                            ComboBox {
+                                id: voiceProfile
+                                Layout.fillWidth: true
+                                model: ["British Female", "British Male", "Russian Female", "Russian Male"]
+                                currentIndex: Math.max(0, model.indexOf(bridge.voiceProfile))
+                            }
+                            Text { text: "Delivery"; color: "#c6c0d0"; font.pixelSize: 11 }
+                            ComboBox {
+                                id: voiceStyle
+                                Layout.fillWidth: true
+                                model: ["Natural", "Warm & relaxed", "Bright & expressive"]
+                                currentIndex: Math.max(0, model.indexOf(bridge.voiceStyle))
+                            }
+                            ActionButton {
+                                label: "PREVIEW SELECTED VOICE"
+                                accentColor: accent
+                                onClicked: bridge.previewVoice(voiceProfile.currentText, voiceStyle.currentText)
+                            }
                             Text { text: "Response style"; color: "#c6c0d0"; font.pixelSize: 11 }
                             ComboBox { id: responseStyle; Layout.fillWidth: true; model: ["Concise", "Balanced", "Detailed"]; currentIndex: Math.max(0, model.indexOf(bridge.responseStyle)) }
-                            Text { text: "Voice speed  ·  " + Math.round(speed.value); color: "#c6c0d0"; font.pixelSize: 11 }
-                            Slider { id: speed; Layout.fillWidth: true; from: -10; to: 10; value: bridge.voiceRate }
-                            Text { text: "Voice volume  ·  " + Math.round(volume.value) + "%"; color: "#c6c0d0"; font.pixelSize: 11 }
-                            Slider { id: volume; Layout.fillWidth: true; from: 0; to: 100; value: bridge.voiceVolume }
-                            ActionButton { label: "SAVE SETTINGS"; accentColor: accent; onClicked: bridge.saveSettings(voiceName.text, Math.round(speed.value), Math.round(volume.value), responseStyle.currentText) }
+                            ActionButton { label: "SAVE SETTINGS"; accentColor: accent; onClicked: bridge.saveSettings(voiceProfile.currentText, responseStyle.currentText, voiceStyle.currentText) }
+                            Text {
+                                text: "Natural chat speech uses Gemini TTS and your API quota. Live Talk uses Google's closest built-in voice."
+                                color: "#898397"; font.family: "Segoe UI"; font.pixelSize: 9; wrapMode: Text.Wrap; Layout.fillWidth: true
+                            }
                             Text { text: "THEME"; color: accent; font.family: "Segoe UI"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.5 }
                             RowLayout {
                                 spacing: 10
