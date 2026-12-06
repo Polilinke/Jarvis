@@ -218,7 +218,7 @@ class JarvisApp(tk.Tk):
         try:
             self.log.tag_configure("ARCANA",foreground=GREEN); self.log.tag_configure("JARVIS",foreground=GREEN); self.log.configure(insertbackground=CYAN)
         except (AttributeError,tk.TclError): pass
-        self._draw_reactor()
+        if hasattr(self,"reactor"): self._draw_reactor()
 
     def _save_settings(self):
         self.settings_data.update({"accent":self.theme_accent,"voice_name":self.voice_name,"voice_rate":self.voice_rate,"voice_volume":self.voice_volume,"response_style":self.response_style,"show_nav":self.show_nav,"show_right":self.show_right,"wake_word":self.wake_enabled})
