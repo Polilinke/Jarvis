@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AudioLines, Bot, Check, ChevronDown, Clock3, Mic, MicOff, MessageCircle,
-  Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X
+  Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X,
+  Newspaper, CalendarCheck, LayoutGrid, Monitor, Smartphone, AppWindow
 } from "lucide-react";
 import "./style.css";
+import { Workspace } from "./Workspace";
 
 type Message = { role: "you" | "arcana"; text: string };
 type Conversation = { id: number; title: string; preview?: string; updated_at?: string };
@@ -23,6 +25,12 @@ const TABS = [
   { id: "Memory", icon: Bot, label: "Memory" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Appearance", icon: Palette, label: "Appearance" },
+  { id: "News", icon: Newspaper, label: "News" },
+  { id: "Tasks", icon: CalendarCheck, label: "Tasks" },
+  { id: "Utilities", icon: LayoutGrid, label: "Utilities" },
+  { id: "Desktop", icon: Monitor, label: "Desktop" },
+  { id: "Remote", icon: Smartphone, label: "Remote" },
+  { id: "Integrations", icon: AppWindow, label: "Apps" },
 ];
 
 export default function App() {
@@ -409,6 +417,7 @@ export default function App() {
             <button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save changes</button>
           </div>
         </section>}
+        {["News", "Tasks", "Utilities", "Desktop", "Remote", "Integrations"].includes(activeTab) && <Workspace tab={activeTab}/>}
       </section>
     </main>
   );
