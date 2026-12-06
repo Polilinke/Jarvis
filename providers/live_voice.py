@@ -13,7 +13,7 @@ SAMPLE_RATE_OUT = 24000
 CHUNK_FRAMES = 1024
 
 
-def run_live_session(client, stop_event: threading.Event, on_status, on_transcript, on_level=None) -> None:
+def run_live_session(client, stop_event: threading.Event, on_status, on_transcript, on_level=None, voice_name="Puck", voice_style="") -> None:
     """Stream microphone audio to Gemini Live and play its audio replies."""
     try:
         import pyaudio
@@ -43,7 +43,7 @@ def run_live_session(client, stop_event: threading.Event, on_status, on_transcri
         )
         asyncio.run(_run_session(
             client, stop_event, on_status, on_transcript, on_level or (lambda speaker, level: None),
-            types, input_stream, output_stream,
+            types, input_stream, output_stream, voice_name, voice_style,
         ))
     finally:
         for stream in (input_stream, output_stream):
@@ -57,13 +57,13 @@ def run_live_session(client, stop_event: threading.Event, on_status, on_transcri
         audio.terminate()
 
 
-async def _run_session(client, stop_event, on_status, on_transcript, on_level, types, input_stream, output_stream):
+async def _run_session(client, stop_event, on_status, on_transcript, on_level, types, input_stream, output_stream, voice_name, voice_style):
     config = {
         "response_modalities": ["AUDIO"],
         "thinking_config": {"thinking_level": "medium"},
         "speech_config": {
             "voice_config": {
-                "prebuilt_voice_config": {"voice_name": "Puck"}
+                "prebuilt_voice_config": {"voice_name": voice_name}
             }
         },
         "input_audio_transcription": {},
@@ -72,7 +72,8 @@ async def _run_session(client, stop_event, on_status, on_transcript, on_level, t
             "You are Arcana, a helpful personal assistant speaking aloud. "
             "Be clear, natural, and concise. You can reason through difficult "
             "questions, but you cannot control the user's computer or access "
-            "their files unless a tool explicitly gives you that ability."
+            "their files unless a tool explicitly gives you that ability. "
+            f"{voice_style} Keep a steady, natural speaking style."
         ),
     }
 
