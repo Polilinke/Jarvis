@@ -341,12 +341,12 @@ ApplicationWindow {
                             placeholderTextColor: "#858095"
                             font.family: "Segoe UI"; font.pixelSize: 12
                             selectByMouse: true
-                            onAccepted: sendButton.clicked()
+                            onAccepted: { bridge.sendMessage(text); clear() }
                             background: Rectangle { radius: 15; color: "#5511101a"; border.color: "#43ffffff" }
                         }
 
                         ActionButton { label: bridge.listening ? "…" : "LISTEN"; accentColor: "#8feaf2"; onClicked: bridge.listen() }
-                        ActionButton { id: sendButton; label: bridge.busy ? "WAIT" : "SEND"; accentColor: accent; onClicked: { bridge.sendMessage(messageEntry.text); messageEntry.clear() } }
+                        ActionButton { label: bridge.busy ? "WAIT" : "SEND"; accentColor: accent; onClicked: { bridge.sendMessage(messageEntry.text); messageEntry.clear() } }
                         ActionButton { label: bridge.liveActive ? "END LIVE" : "LIVE"; accentColor: bridge.liveActive ? "#ffc878" : "#c5a7ff"; onClicked: bridge.toggleLive() }
                     }
                 }
@@ -374,8 +374,8 @@ ApplicationWindow {
         edge: Qt.RightEdge
         width: Math.min(420, root.width * 0.88)
         height: root.height
-        modal: true
-        dim: true
+        modal: false
+        dim: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: bridge.closePanel()
         background: Rectangle {
@@ -563,7 +563,7 @@ ApplicationWindow {
     component ActionButton: Button {
         id: control
         property string label: ""
-        property color accentColor: accent
+        property color accentColor: root.accent
         text: label
         implicitHeight: 38
         background: Rectangle {
@@ -582,7 +582,7 @@ ApplicationWindow {
 
     component SignalPill: Rectangle {
         property string title: ""
-        property color tint: accent
+        property color tint: root.accent
         property real activeLevel: 0
         implicitWidth: labelText.implicitWidth + 24
         implicitHeight: 27
