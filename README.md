@@ -9,6 +9,29 @@ A Gemini-powered voice companion with a redesigned desktop dashboard and local, 
 3. Copy `.env.example` to `.env` and add your Gemini API key.
 4. Run `venv\\Scripts\\python.exe main.py` from this folder.
 
+## Run on Windows after extracting
+
+Open Command Prompt in the extracted `Jarvis-main` folder (the folder that contains `desktop.py` and `requirements.txt`). Then run:
+
+```bat
+py -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Create a `.env` file in that same folder with your Gemini key:
+
+```text
+GEMINI_API_KEY=your_key_here
+```
+
+Then start Arcana:
+
+```bat
+venv\Scripts\python.exe desktop.py
+```
+
+You only need to create the virtual environment and install requirements once for that extracted folder. Later launches use the final command.
+
 ## Desktop app
 
 Run `venv\\Scripts\\python.exe desktop.py` from this folder to open the native
