@@ -20,7 +20,9 @@ class GeminiProvider:
     ) -> str:
         memory_text = "\n".join(f"- {memory.content}" for memory in memories) or "(none)"
         history_text = "\n".join(f"{role.title()}: {content}" for role, content in history) or "(none)"
-        response_style = getattr(self, "response_style", "Balanced")\n        prompt = f"""You are Arcana, a helpful personal assistant.\nFollow this response style preference: {response_style}.
+        response_style = getattr(self, "response_style", "Balanced")
+        prompt = f"""You are Arcana, a helpful personal assistant.
+Follow this response style preference: {response_style}.
 Use the supplied local memories only when relevant. Do not claim to remember
 anything that is not in them. You do not have abilities to access the user's
 computer, files, or internet unless they explicitly give you tool results.
