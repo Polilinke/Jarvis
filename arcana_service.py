@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -21,36 +22,42 @@ DATABASE_FILE = DATA_DIR / "jarvis.db"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "accent": "#b49aff",
-    "voice_profile": "British Female",
+    "voice_profile": "British Male",
     "voice_style": "Natural",
     "response_style": "Balanced",
-    # Keep extra Gemini TTS requests opt-in.
-    "voice_enabled": False,
+    "voice_enabled": True,
 }
 
 store = None
 assistant = None
-tts = None
 settings: dict[str, Any] = dict(DEFAULT_SETTINGS)
 chat_lock = threading.Lock()
+voice_lock = threading.Lock()
 
 app = FastAPI(title="Arcana local service", docs_url=None, redoc_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "tauri://localhost",
-        "http://tauri.localhost",
-        "http://localhost:1420",
-        "http://127.0.0.1:1420",
+        "tauri://localhost", "http://tauri.localhost",
+        "http://localhost:1420", "http://127.0.0.1:1420",
     ],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "OPTIONS", "DELETE"],
     allow_headers=["content-type"],
 )
 
 
 class ChatRequest(BaseModel):
     text: str
+    conversation_id: int | None = None
+
+
+class ConversationRequest(BaseModel):
+    title: str | None = None
+
+
+class RenameRequest(BaseModel):
+    title: str
 
 
 class SettingsRequest(BaseModel):
@@ -76,19 +83,78 @@ def _save_settings() -> None:
     SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
 
 
+def _installed_voices() -> list[dict[str, str]]:
+    if sys.platform != "win32":
+        return []
+    script = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        "$v=@($s.GetInstalledVoices() | ForEach-Object { "
+        "[PSCustomObject]@{name=$_.VoiceInfo.Name; culture=$_.VoiceInfo.Culture.Name; "
+        "gender=$_.VoiceInfo.Gender.ToString()} }); "
+        "$s.Dispose(); ConvertTo-Json -InputObject $v -Compress"
+    )
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if result.returncode != 0 or not result.stdout.strip():
+            return []
+        value = json.loads(result.stdout)
+        if isinstance(value, dict):
+            value = [value]
+        return [
+            {"name": str(item.get("name", "")), "culture": str(item.get("culture", "")),
+             "gender": str(item.get("gender", ""))}
+            for item in value if item.get("name")
+        ]
+    except Exception:
+        return []
+
+
+def _voice_for_profile(profile: str) -> str:
+    voices = _installed_voices()
+    if profile == "Russian Male":
+        culture, gender = "ru-RU", "Male"
+    else:
+        culture, gender = "en-GB", "Male"
+    selected = next(
+        (voice["name"] for voice in voices
+         if voice["culture"].lower().startswith(culture.lower())
+         and voice["gender"].lower() == gender.lower()),
+        None,
+    )
+    if selected:
+        return selected
+    # A language-matched voice is preferable to a random gender match.
+    selected = next(
+        (voice["name"] for voice in voices if voice["culture"].lower().startswith(culture.lower())),
+        None,
+    )
+    return selected or ""
+
+
+def _speak_reply(text: str, profile: str) -> None:
+    try:
+        from providers.voice import speak
+        voice_name = _voice_for_profile(profile)
+        with voice_lock:
+            speak(text, voice_name=voice_name)
+    except Exception as exc:
+        print(f"Arcana speech output failed: {exc}", file=sys.stderr)
+
+
 @app.on_event("startup")
 async def startup() -> None:
-    global store, assistant, tts, settings
-
+    global store, assistant, settings
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    # Development reads the project .env; installed builds read the per-user
-    # application-data .env. Existing process environment values take priority.
     env_files = [Path.cwd() / ".env"]
     if getattr(sys, "frozen", False):
         executable_dir = Path(sys.executable).resolve().parent
         env_files.extend([
-            executable_dir / ".env",
-            executable_dir.parent / ".env",
+            executable_dir / ".env", executable_dir.parent / ".env",
             executable_dir.parent.parent / ".env",
         ])
     else:
@@ -99,18 +165,14 @@ async def startup() -> None:
     settings = _read_settings()
 
     from memory.store import MemoryStore
-
     store = MemoryStore(str(DATABASE_FILE))
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key:
         from brain.assistant import Jarvis
         from providers.gemini import GeminiProvider
-        from providers.gemini_tts import GeminiTTS
-
         provider = GeminiProvider(api_key)
         provider.response_style = str(settings.get("response_style", "Balanced"))
         assistant = Jarvis(provider, store)
-        tts = GeminiTTS(provider.client)
 
 
 @app.on_event("shutdown")
@@ -128,11 +190,48 @@ async def health() -> dict[str, Any]:
     }
 
 
-@app.get("/messages")
-async def messages() -> list[dict[str, str]]:
+@app.get("/conversations")
+async def conversations() -> list[dict[str, Any]]:
     if store is None:
         return []
-    rows = await asyncio.to_thread(store.recent_history, 60)
+    return await asyncio.to_thread(store.list_conversations, 100)
+
+
+@app.post("/conversations")
+async def create_conversation(request: ConversationRequest) -> dict[str, Any]:
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    conversation_id = await asyncio.to_thread(store.create_conversation, request.title or "New chat")
+    return {"id": conversation_id, "title": request.title or "New chat"}
+
+
+@app.get("/conversations/{conversation_id}/messages")
+async def conversation_messages(conversation_id: int) -> list[dict[str, str]]:
+    if store is None or not store.conversation_exists(conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    rows = await asyncio.to_thread(store.recent_history, 200, conversation_id)
+    return [{"role": role, "text": text} for role, text in rows]
+
+
+@app.patch("/conversations/{conversation_id}")
+async def rename_conversation(conversation_id: int, request: RenameRequest) -> dict[str, bool]:
+    if store is None or not await asyncio.to_thread(store.rename_conversation, conversation_id, request.title):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"success": True}
+
+
+@app.delete("/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: int) -> dict[str, bool]:
+    if store is None or not await asyncio.to_thread(store.delete_conversation, conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"success": True}
+
+
+@app.get("/messages")
+async def messages(conversation_id: int | None = None) -> list[dict[str, str]]:
+    if store is None:
+        return []
+    rows = await asyncio.to_thread(store.recent_history, 60, conversation_id)
     return [{"role": role, "text": text} for role, text in rows]
 
 
@@ -143,16 +242,21 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
     text = request.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
+    conversation_id = request.conversation_id
+    if conversation_id is not None and not await asyncio.to_thread(store.conversation_exists, conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
 
     def respond() -> tuple[str, bool]:
         with chat_lock:
-            return assistant.respond(text)
+            return assistant.respond(text, conversation_id)
 
     reply, should_exit = await asyncio.to_thread(respond)
-    if settings.get("voice_enabled") and tts is not None and reply:
-        profile = str(settings.get("voice_profile", "British Female"))
-        style = str(settings.get("voice_style", "Natural"))
-        threading.Thread(target=tts.speak, args=(reply, profile, style), daemon=True).start()
+    if settings.get("voice_enabled") and reply:
+        threading.Thread(
+            target=_speak_reply,
+            args=(reply, str(settings.get("voice_profile", "British Male"))),
+            daemon=True,
+        ).start()
     return {"reply": reply, "should_exit": should_exit}
 
 
@@ -160,11 +264,36 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
 async def listen() -> dict[str, str]:
     try:
         from providers.voice import listen_once
-
         text = await asyncio.to_thread(listen_once)
         return {"text": text}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/speak")
+async def speak_test() -> dict[str, bool]:
+    profile = str(settings.get("voice_profile", "British Male"))
+    threading.Thread(
+        target=_speak_reply,
+        args=(f"Hello. This is Arcana speaking with the {profile} voice profile.", profile),
+        daemon=True,
+    ).start()
+    return {"success": True}
+
+
+@app.get("/voices")
+async def voices() -> dict[str, Any]:
+    installed = await asyncio.to_thread(_installed_voices)
+    return {
+        "voices": installed,
+        "profiles": {
+            profile: {
+                "available": bool(_voice_for_profile(profile)),
+                "voice_name": _voice_for_profile(profile) or None,
+            }
+            for profile in ("British Male", "Russian Male")
+        },
+    }
 
 
 @app.get("/memories")
@@ -185,8 +314,13 @@ async def update_settings(request: SettingsRequest) -> dict[str, Any]:
     global settings
     updates = request.model_dump(exclude_none=True)
     accent = updates.get("accent")
-    if accent is not None and (not isinstance(accent, str) or len(accent) not in (7, 9) or not accent.startswith("#")):
+    if accent is not None and (
+        not isinstance(accent, str) or len(accent) not in (7, 9)
+        or not accent.startswith("#")
+    ):
         raise HTTPException(status_code=400, detail="Accent must be a hexadecimal color.")
+    if "voice_profile" in updates and updates["voice_profile"] not in ("British Male", "Russian Male"):
+        raise HTTPException(status_code=400, detail="Choose British Male or Russian Male.")
     settings.update(updates)
     if assistant is not None and "response_style" in updates:
         assistant.provider.response_style = str(updates["response_style"])
@@ -197,7 +331,6 @@ async def update_settings(request: SettingsRequest) -> dict[str, Any]:
 def main() -> None:
     import argparse
     import uvicorn
-
     parser = argparse.ArgumentParser(description="Arcana local desktop service")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
