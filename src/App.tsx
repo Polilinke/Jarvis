@@ -3,12 +3,13 @@ import { Activity, AudioLines, ChevronDown, Command, Mic, MicOff, Send, Settings
 import "./style.css";
 
 type Message = { role: "you" | "arcana"; text: string };
-const starters: Message[] = [
-  { role: "arcana", text: "Good to see you. I’m Arcana. What would you like to work on?" }
-];
+const API = "http://127.0.0.1:8765";
 
 export default function App() {
-  const [messages, setMessages] = useState(starters);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [status, setStatus] = useState("Connecting…");
+  const [busy, setBusy] = useState(false);
+  const [memories, setMemories] = useState<{id:number;text:string}[]>([]);
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
   const [activeTab, setActiveTab] = useState("Voice");
@@ -16,14 +17,14 @@ export default function App() {
   const [cursor, setCursor] = useState({ x: 50, y: 42 });
   const endRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => { fetch(`${API}/health`).then(r=>r.json()).then(d=>setStatus(d.ready?"Arcana ready":d.message)).catch(()=>setStatus("Start Arcana service to connect")); fetch(`${API}/messages`).then(r=>r.json()).then(rows=>setMessages(rows.map((m:any)=>({role:m.role==="user"?"you":"arcana",text:m.text})))).catch(()=>{}); }, []);
   useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages]);
-  function send() {
+  async function send() {
     const value = draft.trim();
     if (!value) return;
-    setMessages(m => [...m, { role: "you", text: value }]);
-    setDraft("");
-    // The UI scaffold is ready; assistant transport will be connected to the Python service next.
-    setTimeout(() => setMessages(m => [...m, { role: "arcana", text: "I’m here. The desktop assistant connection is being wired up." }]), 350);
+    setMessages(m => [...m, { role: "you", text: value }]); setDraft(""); setBusy(true);
+    try { const res=await fetch(`${API}/chat`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:value})}); const data=await res.json(); if(!res.ok) throw new Error(data.detail||"Request failed"); setMessages(m=>[...m,{role:"arcana",text:data.reply}]); }
+    catch(e) { setMessages(m=>[...m,{role:"arcana",text:`Could not reach Arcana service: ${String(e)}`}]); } finally {setBusy(false)}
   }
 
   return <main className="app" style={{ "--accent": accent, "--mx": cursor.x + "%", "--my": cursor.y + "%" } as React.CSSProperties}
@@ -38,7 +39,7 @@ export default function App() {
     <section className="workspace">
       <header className="topbar">
         <div><div className="wordmark">Arcana</div><div className="tagline">A voice that moves with you</div></div>
-        <div className="connection"><i/> Ready to connect <ChevronDown size={13}/></div>
+        <div className="connection"><i/> {status} <ChevronDown size={13}/></div>
       </header>
       <section className="core glass">
         <div className="sectionLabel">VOICE CORE <span>{listening?"LISTENING":"STANDBY"}</span></div>
@@ -49,7 +50,7 @@ export default function App() {
         <div className="chatHead"><h2>Conversation</h2><span>PRIVATE ON THIS DEVICE</span></div>
         {messages.length===0 ? <div className="empty">Your conversation will appear here.</div> :
           <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><b>{m.role==="you"?"YOU":"ARCANA"}</b><p>{m.text}</p></article>)}<div ref={endRef}/></div>}
-        <div className="composer"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Message Arcana…" aria-label="Message Arcana"/><button className="soft" onClick={()=>setListening(!listening)}>{listening?<MicOff/>:<Mic/>}<span>{listening?"STOP":"LISTEN"}</span></button><button className="send" onClick={send}><Send/><span>SEND</span></button></div>
+        <div className="composer"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Message Arcana…" aria-label="Message Arcana"/><button className="soft" onClick={()=>setListening(!listening)}>{listening?<MicOff/>:<Mic/>}<span>{listening?"STOP":"LISTEN"}</span></button><button className="send" onClick={send} disabled={busy}><Send/><span>{busy?"THINKING":"SEND"}</span></button></div>
       </section>
       <footer><span>Arcana <em>is here when you need her.</em></span><button onClick={()=>setAccent(accent==="#b49aff"?"#83e7e4":"#b49aff")}>CHANGE ACCENT</button></footer>
     </section>
