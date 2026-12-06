@@ -1,120 +1,407 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, AudioLines, ChevronDown, Command, Mic, MicOff, Send, Settings2, Sparkles, Waves } from "lucide-react";
+import {
+  AudioLines, Bot, Check, ChevronDown, Clock3, Mic, MicOff, MessageCircle,
+  Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X
+} from "lucide-react";
 import "./style.css";
 
 type Message = { role: "you" | "arcana"; text: string };
+type Conversation = { id: number; title: string; preview?: string; updated_at?: string };
+type Memory = { id: number; text: string };
+type Settings = {
+  accent: string; voice_profile: string; voice_style: string;
+  response_style: string; voice_enabled: boolean;
+};
 const API = "http://127.0.0.1:8765";
+const DEFAULT_SETTINGS: Settings = {
+  accent: "#a78bfa", voice_profile: "British Male", voice_style: "Natural",
+  response_style: "Balanced", voice_enabled: true
+};
+const TABS = [
+  { id: "Chat", icon: MessageCircle, label: "Chat" },
+  { id: "History", icon: Clock3, label: "History" },
+  { id: "Memory", icon: Bot, label: "Memory" },
+  { id: "Voice", icon: AudioLines, label: "Voice" },
+  { id: "Appearance", icon: Palette, label: "Appearance" },
+];
 
 export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [memories, setMemories] = useState<Memory[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [voiceInfo, setVoiceInfo] = useState<any>(null);
   const [status, setStatus] = useState("Connecting…");
   const [busy, setBusy] = useState(false);
-  const [memories, setMemories] = useState<{id:number;text:string}[]>([]);
-  const [settings,setSettings]=useState({accent:"#b49aff",voice_profile:"British Female",voice_style:"Natural",response_style:"Balanced",voice_enabled:false});
-  const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
-  const [activeTab, setActiveTab] = useState("Voice");
-  const [accent, setAccent] = useState("#b49aff");
-  const [cursor, setCursor] = useState({ x: 50, y: 42 });
+  const [draft, setDraft] = useState("");
+  const [activeTab, setActiveTab] = useState("Chat");
+  const [hoveredTab, setHoveredTab] = useState<number | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const messagesEnd = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<any>(null);
+
+  async function loadConversations() {
+    try {
+      const response = await fetch(`${API}/conversations`);
+      if (response.ok) setConversations(await response.json());
+    } catch { setStatus("Arcana service unavailable"); }
+  }
+
+  async function loadConversation(id: number) {
+    const response = await fetch(`${API}/conversations/${id}/messages`);
+    if (!response.ok) throw new Error("Couldn't load this conversation.");
+    const rows = await response.json();
+    setConversationId(id);
+    setMessages(rows.map((m: any) => ({
+      role: m.role === "user" ? "you" : "arcana", text: m.text
+    })));
+    setActiveTab("Chat");
+  }
+
+  async function createConversation() {
+    try {
+      const response = await fetch(`${API}/conversations`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "New chat" })
+      });
+      if (!response.ok) throw new Error("Couldn't create a new chat.");
+      const data = await response.json();
+      setConversationId(data.id);
+      setMessages([]);
+      setDraft("");
+      setActiveTab("Chat");
+      await loadConversations();
+    } catch (error) { setStatus(String(error)); }
+  }
 
   useEffect(() => {
+    let cancelled = false;
     async function connect() {
-      for (let attempt = 0; attempt < 24; attempt++) {
+      for (let attempt = 0; attempt < 24 && !cancelled; attempt++) {
         try {
           const healthResponse = await fetch(`${API}/health`, { cache: "no-store" });
           if (!healthResponse.ok) throw new Error("Service is starting");
           const health = await healthResponse.json();
-          const [settingsResponse, messagesResponse] = await Promise.all([
-            fetch(`${API}/settings`),
-            fetch(`${API}/messages`)
+          const [settingsResponse, voicesResponse] = await Promise.all([
+            fetch(`${API}/settings`), fetch(`${API}/voices`)
           ]);
+          if (cancelled) return;
           if (settingsResponse.ok) {
-            const nextSettings = await settingsResponse.json();
-            setSettings(nextSettings);
-            setAccent(nextSettings.accent || "#b49aff");
+            const loaded = await settingsResponse.json();
+            const normalized = {
+              ...DEFAULT_SETTINGS, ...loaded,
+              voice_profile: loaded.voice_profile?.includes("Russian") ? "Russian Male" : "British Male"
+            };
+            setSettings(normalized);
           }
-          if (messagesResponse.ok) {
-            const rows = await messagesResponse.json();
-            setMessages(rows.map((m: any) => ({
-              role: m.role === "user" ? "you" : "arcana",
-              text: m.text
-            })));
-          }
+          if (voicesResponse.ok) setVoiceInfo(await voicesResponse.json());
           setStatus(health.ready ? "Arcana ready" : health.message);
+          const created = await fetch(`${API}/conversations`, {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ title: "New chat" })
+          });
+          if (created.ok) {
+            const data = await created.json();
+            if (!cancelled) setConversationId(data.id);
+          }
+          await loadConversations();
           return;
         } catch {
           setStatus("Starting Arcana service…");
-          await new Promise(resolve => setTimeout(resolve, 250));
+          await new Promise(resolve => setTimeout(resolve, 350));
         }
       }
-      setStatus("Arcana service couldn't start. Check the service log.");
+      if (!cancelled) setStatus("Arcana service couldn't start. Check the service log.");
     }
     void connect();
+    return () => { cancelled = true; recognitionRef.current?.stop?.(); };
   }, []);
+
+  useEffect(() => {
+    messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, busy]);
+
   async function send() {
     const value = draft.trim();
-    if (!value) return;
-    setMessages(m => [...m, { role: "you", text: value }]); setDraft(""); setBusy(true);
-    try { const res=await fetch(`${API}/chat`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:value})}); const data=await res.json(); if(!res.ok) throw new Error(data.detail||"Request failed"); setMessages(m=>[...m,{role:"arcana",text:data.reply}]); }
-    catch(e) { setMessages(m=>[...m,{role:"arcana",text:`Could not reach Arcana service: ${String(e)}`}]); } finally {setBusy(false)}
+    if (!value || busy || conversationId === null) return;
+    setMessages(current => [...current, { role: "you", text: value }]);
+    setDraft("");
+    setBusy(true);
+    try {
+      const response = await fetch(`${API}/chat`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: value, conversation_id: conversationId })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Request failed");
+      setMessages(current => [...current, { role: "arcana", text: data.reply }]);
+      await loadConversations();
+    } catch (error) {
+      setMessages(current => [...current, { role: "arcana", text: `Could not reach Arcana service: ${String(error)}` }]);
+    } finally { setBusy(false); }
   }
 
-  async function listenOnce(){setListening(true);try{const r=await fetch(`${API}/listen`,{method:"POST"});const d=await r.json();if(!r.ok)throw new Error(d.detail);setDraft(d.text);setStatus("Heard you");}catch(e){setStatus(String(e))}finally{setListening(false)}}
-  async function openTab(tab:string){setActiveTab(tab);if(tab==="Memory"){try{setMemories(await (await fetch(`${API}/memories`)).json())}catch{}}}
-  async function save(){try{const d=await (await fetch(`${API}/settings`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(settings)})).json();setSettings(d);setAccent(d.accent);setStatus("Settings saved")}catch(e){setStatus(String(e))}}
-  return <main className="app" style={{ "--accent": accent, "--mx": cursor.x + "%", "--my": cursor.y + "%" } as React.CSSProperties}
-    onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); setCursor({ x: ((e.clientX-r.left)/r.width)*100, y: ((e.clientY-r.top)/r.height)*100 }); }}>
-    <div className="ambient" />
-    <aside className="rail glass">
-      <div className="brandMark"><Sparkles size={22}/></div>
-      <div className="railRule"/>
-      {["Voice", "Tools", "Memory", "Links"].map((tab, i) => <button key={tab} className={activeTab===tab?"nav active":"nav"} onClick={()=>openTab(tab)}><span>{[<AudioLines/>,<Command/>,<Waves/>,<Activity/>][i]}</span>{tab}</button>)}
-      <button className="nav bottom" onClick={()=>openTab("Settings")}><Settings2/><span>Settings</span></button>
-    </aside>
-    <section className="workspace">
-      <header className="topbar">
-        <div><div className="wordmark">Arcana</div><div className="tagline">A voice that moves with you</div></div>
-        <div className="connection"><i/> {status} <ChevronDown size={13}/></div>
-      </header>
-      {activeTab === "Voice" && <>
-      <section className="core glass">
-        <div className="sectionLabel">VOICE CORE <span>{listening?"LISTENING":"STANDBY"}</span></div>
-        <div className={"orb "+(listening?"isListening":"")}><div className="orbRings"/><div className="orbCore"><Sparkles size={29} fill="currentColor"/></div><div className="orbit orbitA"/><div className="orbit orbitB"/></div>
-        <div className="meters"><span><i className="cyan"/> YOU</span><span><i/> ARCANA</span><span><i className="pink"/> PC AUDIO</span></div>
-      </section>
-      <section className="conversation glass">
-        <div className="chatHead"><h2>Conversation</h2><span>PRIVATE ON THIS DEVICE</span></div>
-        {messages.length===0 ? <div className="empty">Your conversation will appear here.</div> :
-          <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><b>{m.role==="you"?"YOU":"ARCANA"}</b><p>{m.text}</p></article>)}</div>}
-        <div className="composer"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Message Arcana…" aria-label="Message Arcana"/><button className="soft" onClick={listenOnce}>{listening?<MicOff/>:<Mic/>}<span>{listening?"STOP":"LISTEN"}</span></button><button className="send" onClick={send} disabled={busy}><Send/><span>{busy?"THINKING":"SEND"}</span></button></div>
-      </section>
-      </>}
-      {activeTab === "Tools" && <section className="page-panel glass">
-        <div className="page-heading"><div><span className="eyebrow">ARCANA UTILITIES</span><h2>Tools</h2><p>Tools connected to the local desktop service.</p></div></div>
-        <div className="tool-card"><div className="tool-copy"><h3>Voice input</h3><p>Capture a spoken prompt and place its transcription in the chat composer.</p></div><button className="action-button" onClick={listenOnce} disabled={listening}>{listening ? "Listening…" : "Start listening"}</button></div>
-        <div className="tool-card"><div className="tool-copy"><h3>Service status</h3><p>{status}</p></div><button className="action-button secondary" onClick={async()=>{try{const r=await fetch(API+"/health");const d=await r.json();setStatus(d.ready?"Arcana ready":d.message)}catch(e){setStatus(String(e))}}}>Check status</button></div>
-      </section>}
-      {activeTab === "Memory" && <section className="page-panel glass">
-        <div className="page-heading"><div><span className="eyebrow">LOCAL KNOWLEDGE</span><h2>Memory</h2><p>Memories stored by Arcana on this device.</p></div><button className="action-button secondary" onClick={async()=>{try{setMemories(await (await fetch(API+"/memories")).json())}catch(e){setStatus(String(e))}}}>Refresh</button></div>
-        {memories.length===0 ? <div className="empty-page">No saved memories were returned by the local service.</div> : <div className="memory-list">{memories.map(memory=><article className="memory-item" key={memory.id}><span>MEMORY #{memory.id}</span><p>{memory.text}</p></article>)}</div>}
-      </section>}
-      {activeTab === "Links" && <section className="page-panel glass">
-        <div className="page-heading"><div><span className="eyebrow">CONNECTIONS</span><h2>Links</h2><p>Local service routes used by this desktop build.</p></div></div>
-        <div className="link-list">{[["/health","Service readiness"],["/chat","Send a chat message"],["/messages","Conversation history"],["/memories","Stored memories"],["/settings","Arcana preferences"],["/listen","Microphone transcription"]].map(([path,description])=><div className="link-row" key={path}><div><b>{path}</b><span>{description}</span></div></div>)}</div>
-        <p className="local-note">Local service address: {API}. These routes are not public website links.</p>
-      </section>}
-      {activeTab === "Settings" && <section className="page-panel glass">
-        <div className="page-heading"><div><span className="eyebrow">PERSONALISE ARCANA</span><h2>Settings</h2><p>Preferences saved by the local Arcana service.</p></div></div>
-        <div className="settings-grid">
-          <label>Accent colour<input type="color" value={settings.accent||accent} onChange={e=>{setSettings(s=>({...s,accent:e.target.value}));setAccent(e.target.value)}}/></label>
-          <label>Voice profile<select value={settings.voice_profile} onChange={e=>setSettings(s=>({...s,voice_profile:e.target.value}))}><option>British Female</option><option>British Male</option><option>American Female</option><option>American Male</option></select></label>
-          <label>Voice style<select value={settings.voice_style} onChange={e=>setSettings(s=>({...s,voice_style:e.target.value}))}><option>Natural</option><option>Expressive</option><option>Calm</option></select></label>
-          <label>Response style<select value={settings.response_style} onChange={e=>setSettings(s=>({...s,response_style:e.target.value}))}><option>Balanced</option><option>Concise</option><option>Detailed</option></select></label>
+  async function listenOffline() {
+    try {
+      const response = await fetch(`${API}/listen`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Microphone unavailable.");
+      setDraft(data.text);
+      setStatus("Voice captured");
+    } catch (error) { setStatus(String(error)); }
+    finally { setListening(false); }
+  }
+
+  function startListening() {
+    if (listening) {
+      recognitionRef.current?.stop?.();
+      setListening(false);
+      return;
+    }
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setListening(true);
+      void listenOffline();
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = settings.voice_profile === "Russian Male" ? "ru-RU" : "en-GB";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onstart = () => { setListening(true); setStatus("Listening…"); };
+    recognition.onresult = (event: any) => {
+      let transcript = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) transcript += event.results[i][0].transcript;
+      setDraft(transcript);
+    };
+    recognition.onerror = (event: any) => {
+      setStatus(`Microphone: ${event.error || "recognition failed"}`);
+      setListening(false);
+    };
+    recognition.onend = () => { setListening(false); setStatus("Ready"); };
+    recognitionRef.current = recognition;
+    try { recognition.start(); }
+    catch { setListening(false); void listenOffline(); }
+  }
+
+  async function saveSettings(next = settings) {
+    try {
+      const response = await fetch(`${API}/settings`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(next)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Settings could not be saved.");
+      setSettings(data);
+      setStatus("Settings saved");
+    } catch (error) { setStatus(String(error)); }
+  }
+
+  async function refreshMemories() {
+    try {
+      const response = await fetch(`${API}/memories`);
+      if (response.ok) setMemories(await response.json());
+    } catch (error) { setStatus(String(error)); }
+  }
+
+  async function deleteConversation(id: number) {
+    try {
+      const response = await fetch(`${API}/conversations/${id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Couldn't delete conversation.");
+      if (conversationId === id) await createConversation();
+      await loadConversations();
+    } catch (error) { setStatus(String(error)); }
+  }
+
+  async function testVoice() {
+    try {
+      const response = await fetch(`${API}/speak`, { method: "POST" });
+      if (!response.ok) throw new Error("Voice test failed.");
+      setStatus("Playing voice test");
+    } catch (error) { setStatus(String(error)); }
+  }
+
+  function setPreference<K extends keyof Settings>(key: K, value: Settings[K]) {
+    setSettings(current => ({ ...current, [key]: value }));
+  }
+
+  return (
+    <main className="app" style={{ "--accent": settings.accent } as React.CSSProperties}>
+      <aside className={`sidebar ${sidebarOpen ? "open" : "closed"}`}>
+        <div className="side-brand">
+          <div className="brand-icon"><Sparkles size={20}/></div>
+          {sidebarOpen && <span>Arcana</span>}
+          <button className="icon-button side-toggle" onClick={() => setSidebarOpen(value => !value)} title="Toggle sidebar"><ChevronDown size={16}/></button>
         </div>
-        <label className="toggle-row"><span><b>Spoken responses</b><small>Allow Arcana to speak replies aloud. This may make additional provider requests.</small></span><input type="checkbox" checked={settings.voice_enabled} onChange={e=>setSettings(s=>({...s,voice_enabled:e.target.checked}))}/></label>
-        <div className="settings-actions"><button className="action-button" onClick={save}>Save settings</button></div>
-      </section>}
-      <footer><span>Arcana <em>is here when you need her.</em></span><button onClick={()=>setAccent(accent==="#b49aff"?"#83e7e4":"#b49aff")}>CHANGE ACCENT</button></footer>
-    </section>
-  </main>;
+        <button className="new-chat" onClick={createConversation}>
+          <Plus size={17}/>{sidebarOpen && <span>New chat</span>}
+        </button>
+        {sidebarOpen && <>
+          <div className="side-label">RECENT</div>
+          <div className="side-history">
+            {conversations.slice(0, 30).map(item => (
+              <button key={item.id} className={`history-link ${conversationId === item.id ? "selected" : ""}`}
+                onClick={() => void loadConversation(item.id)} title={item.title}>
+                <MessageCircle size={15}/><span>{item.title || "New chat"}</span>
+              </button>
+            ))}
+            {conversations.length === 0 && <p className="side-empty">Your chats will appear here.</p>}
+          </div>
+          <button className="side-settings" onClick={() => setActiveTab("Appearance")}><Settings2 size={16}/> Settings</button>
+        </>}
+      </aside>
+
+      <section className="workspace">
+        <header className="topbar">
+          <div className="top-brand">
+            <button className="icon-button mobile-menu" onClick={() => setSidebarOpen(value => !value)} title="Toggle sidebar"><Waves size={18}/></button>
+            <div className="wordmark">Arcana</div>
+            <span className="status-pill"><i/> {status}</span>
+          </div>
+          <nav className="dock" onMouseLeave={() => setHoveredTab(null)} aria-label="Main navigation">
+            {TABS.map((tab, index) => {
+              const Icon = tab.icon;
+              const distance = hoveredTab === null ? 0 : Math.abs(hoveredTab - index);
+              const scale = hoveredTab === null ? 1 : distance === 0 ? 1.28 : distance === 1 ? 1.12 : 1;
+              return (
+                <button key={tab.id} className={`dock-item ${activeTab === tab.id ? "active" : ""}`}
+                  style={{ transform: `translateY(${scale > 1 ? -3 : 0}px) scale(${scale})` }}
+                  onMouseEnter={() => setHoveredTab(index)} onFocus={() => setHoveredTab(index)}
+                  onClick={() => { setActiveTab(tab.id); if (tab.id === "Memory") void refreshMemories(); }}
+                  title={tab.label} aria-label={tab.label}>
+                  <Icon size={19}/><span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="top-actions">
+            <button className="icon-button" title={settings.voice_enabled ? "Mute spoken replies" : "Enable spoken replies"}
+              onClick={() => { const next = { ...settings, voice_enabled: !settings.voice_enabled }; setSettings(next); void saveSettings(next); }}>
+              {settings.voice_enabled ? <Volume2 size={18}/> : <VolumeX size={18}/>}
+            </button>
+          </div>
+        </header>
+
+        {activeTab === "Chat" && <section className="chat-screen">
+          <div className="chat-scroll">
+            {messages.length === 0 ? (
+              <div className="welcome">
+                <div className="welcome-mark"><Sparkles size={25}/></div>
+                <h1>What can I help with?</h1>
+                <p>Ask anything. Arcana is ready.</p>
+              </div>
+            ) : (
+              <div className="message-list">
+                {messages.map((message, index) => (
+                  <article className={`message-row ${message.role}`} key={index}>
+                    {message.role === "arcana" && <div className="assistant-avatar"><Sparkles size={15}/></div>}
+                    <div className="message-bubble">
+                      <div className="message-author">{message.role === "you" ? "You" : "Arcana"}</div>
+                      <p>{message.text}</p>
+                    </div>
+                  </article>
+                ))}
+                {busy && <div className="thinking"><span/><span/><span/> Arcana is thinking</div>}
+                <div ref={messagesEnd}/>
+              </div>
+            )}
+          </div>
+          <div className="composer-wrap">
+            <div className="composer">
+              <textarea value={draft} onChange={event => setDraft(event.target.value)}
+                onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
+                placeholder="Message Arcana…" rows={1} aria-label="Message Arcana"/>
+              <div className="composer-actions">
+                <span className="composer-hint">Enter to send · Shift + Enter for a new line</span>
+                <button className={`mic-button ${listening ? "listening" : ""}`} onClick={startListening}
+                  title={listening ? "Stop listening" : "Start voice input"}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button>
+                <button className="send-button" onClick={() => void send()} disabled={busy || !draft.trim()}>
+                  <Send size={17}/>
+                </button>
+              </div>
+            </div>
+            <p className="privacy-note">Arcana can make mistakes. Check important information.</p>
+          </div>
+        </section>}
+
+        {activeTab === "History" && <section className="content-page">
+          <div className="page-title"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Conversation history</h1><p>Pick up where you left off.</p></div><button className="primary-button" onClick={createConversation}><Plus size={16}/> New chat</button></div>
+          <div className="conversation-grid">
+            {conversations.map(item => (
+              <article className="conversation-card" key={item.id}>
+                <button className="conversation-open" onClick={() => void loadConversation(item.id)}>
+                  <MessageCircle size={17}/><strong>{item.title || "New chat"}</strong>
+                  <span>{item.preview || "No messages yet"}</span>
+                  <small>{item.updated_at || ""}</small>
+                </button>
+                <button className="delete-button" onClick={() => void deleteConversation(item.id)} title="Delete conversation"><Trash2 size={15}/></button>
+              </article>
+            ))}
+            {conversations.length === 0 && <div className="empty-state">No conversations yet. Start a new chat.</div>}
+          </div>
+        </section>}
+
+        {activeTab === "Memory" && <section className="content-page">
+          <div className="page-title"><div><span className="eyebrow">LOCAL KNOWLEDGE</span><h1>Memory</h1><p>Long-term notes saved by Arcana on this device.</p></div><button className="secondary-button" onClick={() => void refreshMemories()}>Refresh</button></div>
+          <div className="memory-grid">
+            {memories.map(memory => <article className="memory-card" key={memory.id}><span>MEMORY #{memory.id}</span><p>{memory.text}</p></article>)}
+            {memories.length === 0 && <div className="empty-state">No saved memories yet.</div>}
+          </div>
+        </section>}
+
+        {activeTab === "Voice" && <section className="content-page">
+          <div className="page-title"><div><span className="eyebrow">SPEECH & LISTENING</span><h1>Voice</h1><p>Choose how Arcana sounds and how you speak to it.</p></div></div>
+          <div className="settings-card voice-card">
+            <div className="voice-preview-icon"><AudioLines size={25}/></div>
+            <div className="voice-fields">
+              <label>Voice profile
+                <select value={settings.voice_profile} onChange={event => setPreference("voice_profile", event.target.value)}>
+                  <option value="British Male">British male · English (UK)</option>
+                  <option value="Russian Male">Russian male · Русский</option>
+                </select>
+              </label>
+              <label>Speaking style
+                <select value={settings.voice_style} onChange={event => setPreference("voice_style", event.target.value)}>
+                  <option>Natural</option><option>Warm & relaxed</option><option>Bright & expressive</option>
+                </select>
+              </label>
+              <div className="voice-availability">
+                {voiceInfo?.profiles?.[settings.voice_profile]?.available
+                  ? <><Check size={15}/> Installed voice: {voiceInfo.profiles[settings.voice_profile].voice_name}</>
+                  : <><X size={15}/> Matching Windows voice not detected. Install the language voice in Windows Settings.</>}
+              </div>
+              <div className="inline-actions"><button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save voice</button><button className="secondary-button" onClick={() => void testVoice()}><AudioLines size={16}/> Test voice</button></div>
+            </div>
+          </div>
+          <div className="settings-card voice-toggle">
+            <div><strong>Spoken AI replies</strong><p>Read Arcana's replies aloud using your selected Windows voice. No extra Gemini speech request.</p></div>
+            <button className={`switch ${settings.voice_enabled ? "on" : ""}`} onClick={() => { const next = { ...settings, voice_enabled: !settings.voice_enabled }; setSettings(next); void saveSettings(next); }} aria-label="Toggle spoken replies"><span/></button>
+          </div>
+          <div className="settings-card voice-toggle">
+            <div><strong>Microphone input</strong><p>Use your microphone to dictate a message. Recognition uses the selected language when supported.</p></div>
+            <button className="secondary-button" onClick={startListening} disabled={listening}>{listening ? "Listening…" : "Try microphone"}</button>
+          </div>
+        </section>}
+
+        {activeTab === "Appearance" && <section className="content-page">
+          <div className="page-title"><div><span className="eyebrow">MAKE IT YOURS</span><h1>Appearance</h1><p>Change Arcana's accent colour across the entire interface.</p></div></div>
+          <div className="settings-card appearance-card">
+            <div><strong>Accent colour</strong><p>Buttons, highlights, active tabs and interface glow.</p></div>
+            <input type="color" value={settings.accent} onChange={event => setPreference("accent", event.target.value)} aria-label="Accent colour"/>
+          </div>
+          <div className="palette-row">
+            {["#a78bfa", "#60a5fa", "#2dd4bf", "#f59e0b", "#f472b6", "#e5e7eb"].map(color =>
+              <button key={color} className={`swatch ${settings.accent === color ? "chosen" : ""}`}
+                style={{ background: color }} onClick={() => setPreference("accent", color)} title={color}/>)}
+          </div>
+          <div className="settings-card appearance-card">
+            <div><strong>Save appearance</strong><p>Your colour preference is stored locally.</p></div>
+            <button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save changes</button>
+          </div>
+        </section>}
+      </section>
+    </main>
+  );
 }
