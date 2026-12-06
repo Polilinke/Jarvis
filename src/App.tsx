@@ -55,7 +55,9 @@ export default function App() {
     void connect();
     return () => { cancelled = true; };
   }, []);
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
   async function send() {
     const value = draft.trim();
     if (!value) return;
@@ -81,6 +83,7 @@ export default function App() {
         <div><div className="wordmark">Arcana</div><div className="tagline">A voice that moves with you</div></div>
         <div className="connection"><i/> {status} <ChevronDown size={13}/></div>
       </header>
+      {activeTab === "Voice" && <>
       <section className="core glass">
         <div className="sectionLabel">VOICE CORE <span>{listening?"LISTENING":"STANDBY"}</span></div>
         <div className={"orb "+(listening?"isListening":"")}><div className="orbRings"/><div className="orbCore"><Sparkles size={29} fill="currentColor"/></div><div className="orbit orbitA"/><div className="orbit orbitB"/></div>
@@ -92,6 +95,32 @@ export default function App() {
           <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><b>{m.role==="you"?"YOU":"ARCANA"}</b><p>{m.text}</p></article>)}<div ref={endRef}/></div>}
         <div className="composer"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Message Arcana…" aria-label="Message Arcana"/><button className="soft" onClick={listenOnce}>{listening?<MicOff/>:<Mic/>}<span>{listening?"STOP":"LISTEN"}</span></button><button className="send" onClick={send} disabled={busy}><Send/><span>{busy?"THINKING":"SEND"}</span></button></div>
       </section>
+      </>}
+      {activeTab === "Tools" && <section className="page-panel glass">
+        <div className="page-heading"><div><span className="eyebrow">ARCANA UTILITIES</span><h2>Tools</h2><p>Tools connected to the local desktop service.</p></div></div>
+        <div className="tool-card"><div className="tool-copy"><h3>Voice input</h3><p>Capture a spoken prompt and place its transcription in the chat composer.</p></div><button className="action-button" onClick={listenOnce} disabled={listening}>{listening ? "Listening…" : "Start listening"}</button></div>
+        <div className="tool-card"><div className="tool-copy"><h3>Service status</h3><p>{status}</p></div><button className="action-button secondary" onClick={async()=>{try{const r=await fetch(API+"/health");const d=await r.json();setStatus(d.ready?"Arcana ready":d.message)}catch(e){setStatus(String(e))}}}>Check status</button></div>
+      </section>}
+      {activeTab === "Memory" && <section className="page-panel glass">
+        <div className="page-heading"><div><span className="eyebrow">LOCAL KNOWLEDGE</span><h2>Memory</h2><p>Memories stored by Arcana on this device.</p></div><button className="action-button secondary" onClick={async()=>{try{setMemories(await (await fetch(API+"/memories")).json())}catch(e){setStatus(String(e))}}}>Refresh</button></div>
+        {memories.length===0 ? <div className="empty-page">No saved memories were returned by the local service.</div> : <div className="memory-list">{memories.map(memory=><article className="memory-item" key={memory.id}><span>MEMORY #{memory.id}</span><p>{memory.text}</p></article>)}</div>}
+      </section>}
+      {activeTab === "Links" && <section className="page-panel glass">
+        <div className="page-heading"><div><span className="eyebrow">CONNECTIONS</span><h2>Links</h2><p>Local service routes used by this desktop build.</p></div></div>
+        <div className="link-list">{[["/health","Service readiness"],["/chat","Send a chat message"],["/messages","Conversation history"],["/memories","Stored memories"],["/settings","Arcana preferences"],["/listen","Microphone transcription"]].map(([path,description])=><div className="link-row" key={path}><div><b>{path}</b><span>{description}</span></div></div>)}</div>
+        <p className="local-note">Local service address: {API}. These routes are not public website links.</p>
+      </section>}
+      {activeTab === "Settings" && <section className="page-panel glass">
+        <div className="page-heading"><div><span className="eyebrow">PERSONALISE ARCANA</span><h2>Settings</h2><p>Preferences saved by the local Arcana service.</p></div></div>
+        <div className="settings-grid">
+          <label>Accent colour<input type="color" value={settings.accent||accent} onChange={e=>{setSettings(s=>({...s,accent:e.target.value}));setAccent(e.target.value)}}/></label>
+          <label>Voice profile<select value={settings.voice_profile} onChange={e=>setSettings(s=>({...s,voice_profile:e.target.value}))}><option>British Female</option><option>British Male</option><option>American Female</option><option>American Male</option></select></label>
+          <label>Voice style<select value={settings.voice_style} onChange={e=>setSettings(s=>({...s,voice_style:e.target.value}))}><option>Natural</option><option>Expressive</option><option>Calm</option></select></label>
+          <label>Response style<select value={settings.response_style} onChange={e=>setSettings(s=>({...s,response_style:e.target.value}))}><option>Balanced</option><option>Concise</option><option>Detailed</option></select></label>
+        </div>
+        <label className="toggle-row"><span><b>Spoken responses</b><small>Allow Arcana to speak replies aloud. This may make additional provider requests.</small></span><input type="checkbox" checked={settings.voice_enabled} onChange={e=>setSettings(s=>({...s,voice_enabled:e.target.checked}))}/></label>
+        <div className="settings-actions"><button className="action-button" onClick={save}>Save settings</button></div>
+      </section>}
       <footer><span>Arcana <em>is here when you need her.</em></span><button onClick={()=>setAccent(accent==="#b49aff"?"#83e7e4":"#b49aff")}>CHANGE ACCENT</button></footer>
     </section>
   </main>;
