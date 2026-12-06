@@ -57,6 +57,7 @@ class ArcanaBridge(QObject):
         self._disk = 0
         self._weather = "Tap to check"
         self._weather_detail = ""
+        self._glass_enabled = False
         self._messages = []
         self._memories = []
         self._audio_stop = None
@@ -172,6 +173,15 @@ class ArcanaBridge(QObject):
     @Property(str, notify=stateChanged)
     def panel(self):
         return self._panel
+
+    @Property(bool, notify=stateChanged)
+    def glassEnabled(self):
+        return self._glass_enabled
+
+    @Slot(bool)
+    def setGlassEnabled(self, enabled):
+        self._glass_enabled = bool(enabled)
+        self.stateChanged.emit()
 
     @Property(str, notify=stateChanged)
     def weather(self):
@@ -566,7 +576,7 @@ def main():
         store.close()
         return 1
     window = engine.rootObjects()[0]
-    QTimer.singleShot(350, lambda: enable_windows_acrylic(window))
+    QTimer.singleShot(350, lambda: bridge.setGlassEnabled(enable_windows_acrylic(window)))
     return app.exec()
 
 
