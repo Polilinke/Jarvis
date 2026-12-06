@@ -1,44 +1,79 @@
 # Arcana
 
-A Gemini-powered voice companion with a Qt Quick desktop interface and local, persistent memory.
+Arcana is a Windows desktop assistant with a React interface hosted by Tauri 2 and a local Python service for Gemini chat, on-device speech recognition, conversation history, and persistent memory.
 
-## Run on Windows
+The previous Qt Quick desktop launcher is retained as a fallback while the remaining Qt-only features are ported to the Tauri interface.
 
-Use Python 3.11. From the extracted `Jarvis-main` folder (the folder containing `desktop.py` and `requirements.txt`), open Command Prompt and run:
+## Tauri desktop setup (Windows 11)
 
-```bat
-py -3.11 -m venv venv
-venv\Scripts\python.exe -m pip install -r requirements.txt
+Install:
+
+- Node.js 20 or newer
+- Python 3.11
+- Rust with the MSVC toolchain
+- Microsoft C++ Build Tools and Windows SDK
+- WebView2 Runtime
+
+From the repository root, install the frontend and Python sidecar dependencies:
+
+```powershell
+npm ci
+py -3.11 -m pip install -r requirements-tauri.txt
 ```
 
-Create a `.env` file in the same folder with your Gemini key:
+Create a `.env` file in the repository root for development:
 
 ```text
 GEMINI_API_KEY=your_key_here
 ```
 
-Start Arcana:
+Build the Python service and launch the Tauri desktop app:
 
-```bat
+```powershell
+npm run tauri:dev
+```
+
+Create Windows installers:
+
+```powershell
+npm run tauri:build
+```
+
+The sidecar build creates `src-tauri/binaries/arcana-service-x86_64-pc-windows-msvc.exe` automatically. It is generated locally and is intentionally not committed. The build script uses the active Python environment, so install `requirements-tauri.txt` into that same environment before running the Tauri commands.
+
+## API key and local data
+
+During development, Arcana reads `GEMINI_API_KEY` from the repository's `.env` file or the process environment. In an installed build, place a `.env` file containing that key in Arcana's per-user application-data directory; the service reads it on startup. Restart Arcana after changing the key.
+
+Tauri stores the local database and settings in its application-data directory rather than the installation folder. Conversation history is kept in `jarvis.db`; preferences are stored in `arcana_settings.json`.
+
+## Current Tauri service endpoints
+
+The local service binds only to `127.0.0.1:8765` and exposes:
+
+- `GET /health` — service and provider readiness
+- `GET /messages` — recent conversation history
+- `POST /chat` — send a message to Arcana
+- `POST /listen` — transcribe one phrase locally with Vosk
+- `GET /memories` — list saved memories
+- `GET /settings` and `POST /settings` — read and save preferences
+
+Gemini text-to-speech is disabled by default in the Tauri service so ordinary chat does not trigger additional TTS API requests. It can be enabled through the settings endpoint.
+
+## Legacy Qt desktop fallback
+
+The original Qt Quick interface remains available:
+
+```powershell
+py -3.11 -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements.txt
 venv\Scripts\python.exe desktop.py
 ```
 
-The Qt interface adds a larger one-time download during installation. In GitHub Desktop, use **Fetch origin** and **Pull origin** before launching to get the current version. The terminal assistant remains available with `venv\Scripts\python.exe main.py`.
-
-## Desktop features
-
-The always-visible conversation and voice core stay uncluttered. The side buttons open Settings, Tools, Memories, and Connections when needed. The central rings react to microphone input during Live Talk, Arcana's Live voice output, and optional PC speaker level monitoring. Choose an accent color from the header or Settings. In Settings, choose a British female/male or Russian female/male voice and preview it. Spoken chat replies use Gemini's natural TTS; Live Talk uses the closest built-in Live voice.
-
-**LISTEN** transcribes one phrase locally with Vosk, then sends the recognized text to Gemini. **LIVE** streams microphone audio to Gemini while active and plays Gemini's spoken replies. **VOICE ON/OFF** controls spoken replies to typed chat. **Hey Arcana** wake word listening is off by default and runs locally with Vosk when enabled.
-
-The optional PC audio meter only measures speaker level on this PC while enabled. It does not save or upload captured system audio. Windows 11 may provide an Acrylic system backdrop; the glass-card styling remains in the app if that backdrop is unavailable.
-
-Conversation history and long-term notes are stored locally in `data/jarvis.db`. Use `/help`, `/remember`, `/memories`, `/forget`, and `/clear` in chat for memory controls.
-
-## Account connections
-
-The **Connections** drawer can sign in to Google with read-only Calendar, Drive file-name, and optional Gmail header access. Create a Desktop OAuth client, enable the selected Google APIs, and save its JSON as `data/google_client_secret.json`. Arcana stores the OAuth token in ignored local `data/google_token.json`; never share or commit these files. See [Google's desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app). Instagram opens in your browser; Meta's official API requires a supported Creator or Business account and separate app credentials for account integration.
+The terminal assistant remains available with `venv\Scripts\python.exe main.py`.
 
 ## Privacy
 
-Typed chat sends your text, recent conversation history, and relevant saved memories to Gemini. When spoken replies are enabled, the reply text is also sent to Gemini TTS to create the selected voice; this uses additional Gemini API quota. **LISTEN** captures audio only after you press it; Vosk transcribes locally and sends only recognized text. **LIVE** sends microphone audio to Google while active and does not save audio in Arcana. **Wake word** listening is local. **PC AUDIO METER** measures local speaker volume only while enabled and never saves or uploads the captured audio. Spoken typed-chat replies use the Windows text-to-speech voice.
+Typed chat sends the message, recent conversation history, and relevant saved memories to Gemini. The local database remains on this device. **LISTEN** captures audio only after it is requested; Vosk performs transcription locally and only the recognized text is sent to Gemini when you submit it. The service binds to the loopback interface and is started and stopped with the Tauri application.
+
+The Qt fallback retains its existing Live Talk, wake-word, Google account-connection, weather, and PC audio-meter features. Those Qt-only features are not yet exposed in the Tauri interface.
