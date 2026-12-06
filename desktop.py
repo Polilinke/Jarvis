@@ -762,3 +762,21 @@ class JarvisApp(tk.Tk):
             except tk.TclError:pass
         try:self.store.close()
         finally:self.destroy()
+
+def main():
+    load_dotenv()
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror("Arcana", "GEMINI_API_KEY is missing. Add it to your .env file.")
+        root.destroy()
+        return
+    os.makedirs("data", exist_ok=True)
+    store = MemoryStore("data/jarvis.db")
+    app = JarvisApp(Jarvis(GeminiProvider(key), store), store)
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
