@@ -6,6 +6,7 @@ import html
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import urllib.request
@@ -422,7 +423,7 @@ def _fetch_news() -> list[dict[str, str]]:
         source_node = node.find("source")
         source = source_node.text.strip() if source_node is not None and source_node.text else "Google News"
         description = node.findtext("description", default="")
-        summary = " ".join(ET.fromstring("<root>" + description + "</root>").itertext()).strip() if description else ""
+        summary = re.sub(r"\\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", description))).strip() if description else ""
         items.append({"title": html.unescape(node.findtext("title", default="").strip()), "link": node.findtext("link", default="").strip(), "published": node.findtext("pubDate", default="").strip()[:25], "source": source, "summary": html.unescape(summary)[:320]})
     return items
 
