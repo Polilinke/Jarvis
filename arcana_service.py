@@ -26,6 +26,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "voice_style": "Natural",
     "response_style": "Balanced",
     "voice_enabled": True,
+    "schema_version": 2,
 }
 
 store = None
@@ -72,7 +73,16 @@ def _read_settings() -> dict[str, Any]:
     try:
         value = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
         if isinstance(value, dict):
-            return {**DEFAULT_SETTINGS, **value}
+            merged = {**DEFAULT_SETTINGS, **value}
+            if "schema_version" not in value:
+                # Older builds defaulted spoken replies off and exposed a
+                # female-only British profile. Migrate once to voice-enabled
+                # local speech with the requested male British profile.
+                merged["voice_enabled"] = True
+                if merged.get("voice_profile") in ("British Female", "British"):
+                    merged["voice_profile"] = "British Male"
+            merged["schema_version"] = 2
+            return merged
     except (OSError, ValueError):
         pass
     return dict(DEFAULT_SETTINGS)
