@@ -178,7 +178,7 @@ export default function App() {
     };
     recognition.onerror = (event: any) => {
       const error = event.error || "recognition failed";
-      if (error !== "not-allowed" && error !== "service-not-allowed") {
+      if (error !== "not-allowed") {
         setStatus("Browser speech recognition unavailable; trying offline microphone…");
         setListening(true);
         void listenOffline();
