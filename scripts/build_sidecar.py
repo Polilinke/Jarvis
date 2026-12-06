@@ -47,6 +47,7 @@ def main() -> int:
         "--specpath", str(spec_dir),
         "--collect-all", "google.genai",
         "--collect-all", "google.auth",
+        "--collect-all", "psutil",
         "--hidden-import", "uvicorn.logging",
         "--hidden-import", "uvicorn.loops.auto",
         "--hidden-import", "uvicorn.protocols.http.auto",
