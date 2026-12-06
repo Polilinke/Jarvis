@@ -397,7 +397,7 @@ ApplicationWindow {
                     Text { text: "Arcana workspace"; color: "#8e899f"; font.family: "Segoe UI"; font.pixelSize: 10 }
                 }
                 Item { Layout.fillWidth: true }
-                ToolButton { text: "✕"; onClicked: toolDrawer.close(); contentItem: Text { text: parent.text; color: "#b5afc2"; font.pixelSize: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }; background: Rectangle { color: "transparent" } }
+                ToolButton { text: "✕"; onClicked: toolDrawer.close(); contentItem: Text { text: parent.text; color: "#b5afc2"; font.pixelSize: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } background: Rectangle { color: "transparent" } }
             }
 
             ScrollView {
