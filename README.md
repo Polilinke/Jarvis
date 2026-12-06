@@ -14,30 +14,35 @@ Install:
 - Microsoft C++ Build Tools and Windows SDK
 - WebView2 Runtime
 
-From the repository root, install the frontend and Python sidecar dependencies:
+From the repository root (the folder containing `package.json`), open **Command Prompt** and install the frontend and Python sidecar dependencies:
 
-```powershell
+```cmd
 py -3.11 -m venv .venv-tauri
-.\.venv-tauri\Scripts\Activate.ps1
+.venv-tauri\\Scripts\\activate.bat
+python -m pip install --upgrade pip
 python -m pip install -r requirements-tauri.txt
-npm ci
+npm install
 ```
 
-Create a `.env` file in the repository root for development:
+Create your private `.env` file by copying `.env.example` and replacing the placeholder with your own Gemini API key:
 
 ```text
 GEMINI_API_KEY=your_key_here
 ```
 
-Build the Python service and launch the Tauri desktop app:
+Never commit `.env` or share its contents. If a key was ever committed to a repository, revoke/rotate it in the provider dashboard.
 
-```powershell
+Launch Arcana:
+
+```cmd
 npm run tauri:dev
 ```
 
+The development command automatically generates the Tauri icon set from the tracked `app-icon.svg`, builds the Python sidecar, and starts Tauri. You do not need to create `icon.ico` manually.
+
 Create Windows installers:
 
-```powershell
+```cmd
 npm run tauri:build
 ```
 
