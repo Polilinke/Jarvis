@@ -1,0 +1,135 @@
+import { useEffect, useState } from "react";
+import { CalendarClock, CheckCircle2, Clock3, ExternalLink, FileText, Globe2, HardDrive, Monitor, Plus, RefreshCw, Trash2, Cpu, MemoryStick, Timer, CloudSun, ShieldCheck } from "lucide-react";
+
+const API = "http://127.0.0.1:8765";
+type Task = { id: number; title: string; due_at: string | null; priority: string; completed: boolean; created_at: string };
+type NewsItem = { title: string; source: string; link: string; published: string; summary: string };
+type DesktopStatus = { platform: string; hostname: string; cpu_percent: number | null; memory_percent: number | null; memory_used_gb: number | null; memory_total_gb: number | null; disk_free_gb: number; disk_total_gb: number };
+
+function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: React.ReactNode }) {
+  return <div className="page-title"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>;
+}
+
+export function Workspace({ tab }: { tab: string }) {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskDue, setTaskDue] = useState("");
+  const [priority, setPriority] = useState("Normal");
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [newsBusy, setNewsBusy] = useState(false);
+  const [newsError, setNewsError] = useState("");
+  const [desktop, setDesktop] = useState<DesktopStatus | null>(null);
+  const [desktopError, setDesktopError] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [wallpaper, setWallpaper] = useState(() => localStorage.getItem("arcana-wallpaper") || "");
+  const [wallpaperDim, setWallpaperDim] = useState(() => Number(localStorage.getItem("arcana-wallpaper-dim") || "72"));
+
+  async function loadTasks() {
+    try { const r = await fetch(`${API}/tasks`); if (r.ok) setTasks(await r.json()); }
+    catch { /* The main status indicator reports service connectivity. */ }
+  }
+  async function addTask() {
+    if (!taskTitle.trim()) return;
+    const r = await fetch(`${API}/tasks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: taskTitle.trim(), due_at: taskDue || null, priority }) });
+    if (r.ok) { setTaskTitle(""); setTaskDue(""); setPriority("Normal"); await loadTasks(); }
+  }
+  async function toggleTask(task: Task) {
+    await fetch(`${API}/tasks/${task.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ completed: !task.completed }) });
+    await loadTasks();
+  }
+  async function deleteTask(id: number) {
+    await fetch(`${API}/tasks/${id}`, { method: "DELETE" }); await loadTasks();
+  }
+  async function loadNews() {
+    setNewsBusy(true); setNewsError("");
+    try { const r = await fetch(`${API}/news`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "News unavailable"); setNews(data.items || []); }
+    catch (e) { setNewsError(String(e)); }
+    finally { setNewsBusy(false); }
+  }
+  async function loadDesktop() {
+    setDesktopError("");
+    try { const r = await fetch(`${API}/desktop/status`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "Desktop status unavailable"); setDesktop(data); }
+    catch (e) { setDesktopError(String(e)); }
+  }
+
+  useEffect(() => {
+    if (tab === "Tasks") void loadTasks();
+    if (tab === "News") void loadNews();
+    if (tab === "Desktop" || tab === "Remote") void loadDesktop();
+  }, [tab]);
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning]);
+
+  function saveWallpaper(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return;
+    if (file.size > 8 * 1024 * 1024) { alert("Choose an image smaller than 8 MB."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = String(reader.result || "");
+      localStorage.setItem("arcana-wallpaper", value);
+      setWallpaper(value);
+      document.documentElement.style.setProperty("--arcana-wallpaper", `url("${value}")`);
+    };
+    reader.readAsDataURL(file);
+  }
+  useEffect(() => {
+    if (wallpaper) document.documentElement.style.setProperty("--arcana-wallpaper", `url("${wallpaper}")`);
+    else document.documentElement.style.removeProperty("--arcana-wallpaper");
+    document.documentElement.style.setProperty("--wallpaper-dim", String(wallpaperDim / 100));
+  }, [wallpaper, wallpaperDim]);
+
+  if (tab === "Tasks") return <section className="content-page">
+    <PageHeader eyebrow="YOUR DAY, ORGANISED" title="Tasks & reminders" subtitle="Create tasks and keep track of what needs doing." action={<button className="secondary-button" onClick={() => void loadTasks()}><RefreshCw size={15}/> Refresh</button>}/>
+    <div className="settings-card task-create">
+      <input value={taskTitle} onChange={e => setTaskTitle(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void addTask(); }} placeholder="What needs to get done?"/>
+      <div className="task-create-row"><label>Due date <input type="datetime-local" value={taskDue} onChange={e => setTaskDue(e.target.value)}/></label><label>Priority <select value={priority} onChange={e => setPriority(e.target.value)}><option>Low</option><option>Normal</option><option>High</option></select></label><button className="primary-button" onClick={() => void addTask()}><Plus size={16}/> Add task</button></div>
+    </div>
+    <div className="task-list">{tasks.map(task => <article className={`task-item ${task.completed ? "done" : ""}`} key={task.id}><button className="task-check" onClick={() => void toggleTask(task)} aria-label="Toggle task"><CheckCircle2 size={19}/></button><div className="task-main"><strong>{task.title}</strong><span>{task.due_at ? new Date(task.due_at).toLocaleString() : "No due date"} · {task.priority} priority</span></div><button className="delete-button" onClick={() => void deleteTask(task.id)} title="Delete task"><Trash2 size={15}/></button></article>)}{tasks.length === 0 && <div className="empty-state">No tasks yet. Add your first task above.</div>}</div>
+    <p className="workspace-note">Tasks are stored locally on this computer. Scheduled desktop notifications will be added as a separate reminder service.</p>
+  </section>;
+
+  if (tab === "News") return <section className="content-page">
+    <PageHeader eyebrow="THE WORLD, IN CONTEXT" title="News centre" subtitle="Latest headlines from multiple news categories." action={<button className="secondary-button" onClick={() => void loadNews()} disabled={newsBusy}><RefreshCw size={15}/> {newsBusy ? "Refreshing…" : "Refresh"}</button>}/>
+    {newsError && <div className="workspace-warning">{newsError}</div>}
+    <div className="news-grid">{news.map((item, i) => <article className="news-card" key={item.link || i}><span className="eyebrow">{item.source} · {item.published}</span><h2>{item.title}</h2>{item.summary && <p>{item.summary}</p>}<a href={item.link} target="_blank" rel="noreferrer">Read original <ExternalLink size={13}/></a></article>)}{!news.length && !newsBusy && !newsError && <div className="empty-state">No headlines loaded yet.</div>}</div>
+    <p className="workspace-note">Headlines are fetched from Google News RSS. Always open the original publisher for full reporting and context.</p>
+  </section>;
+
+  if (tab === "Utilities") return <section className="content-page">
+    <PageHeader eyebrow="QUICK TOOLS" title="Utilities" subtitle="Small tools that are always within reach."/>
+    <div className="utility-grid">
+      <article className="settings-card utility-card"><Timer size={22}/><h2>Stopwatch</h2><strong className="timer-display">{String(Math.floor(seconds / 3600)).padStart(2,"0")}:{String(Math.floor(seconds / 60) % 60).padStart(2,"0")}:{String(seconds % 60).padStart(2,"0")}</strong><div className="inline-actions"><button className="primary-button" onClick={() => setTimerRunning(v => !v)}>{timerRunning ? "Pause" : "Start"}</button><button className="secondary-button" onClick={() => { setTimerRunning(false); setSeconds(0); }}>Reset</button></div></article>
+      <article className="settings-card utility-card"><Clock3 size={22}/><h2>World clock</h2><strong className="timer-display">{new Date().toLocaleTimeString()}</strong><p>Local device time</p></article>
+      <article className="settings-card utility-card"><CalendarClock size={22}/><h2>Today's date</h2><strong className="timer-display">{new Date().toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</strong></article>
+      <article className="settings-card utility-card"><Globe2 size={22}/><h2>Quick links</h2><a href="https://www.google.com" target="_blank" rel="noreferrer">Google <ExternalLink size={13}/></a><a href="https://calendar.google.com" target="_blank" rel="noreferrer">Calendar <ExternalLink size={13}/></a></article>
+    </div>
+  </section>;
+
+  if (tab === "Desktop" || tab === "Remote") return <section className="content-page">
+    <PageHeader eyebrow="ARCANA CONNECT" title={tab === "Desktop" ? "Desktop awareness" : "Remote access"} subtitle={tab === "Desktop" ? "A local overview of this Windows computer." : "Secure device pairing and remote sessions are the next connection layer."} action={<button className="secondary-button" onClick={() => void loadDesktop()}><RefreshCw size={15}/> Refresh</button>}/>
+    {desktopError && <div className="workspace-warning">{desktopError}</div>}
+    {desktop && <><div className="desktop-summary"><div className="settings-card"><Monitor/><span>Computer</span><strong>{desktop.hostname}</strong><small>{desktop.platform}</small></div><div className="settings-card"><Cpu/><span>CPU usage</span><strong>{desktop.cpu_percent == null ? "Unavailable" : `${desktop.cpu_percent}%`}</strong></div><div className="settings-card"><MemoryStick/><span>Memory</span><strong>{desktop.memory_percent == null ? "Unavailable" : `${desktop.memory_percent}%`}</strong><small>{desktop.memory_used_gb == null ? "" : `${desktop.memory_used_gb} / ${desktop.memory_total_gb} GB`}</small></div><div className="settings-card"><HardDrive/><span>Disk free</span><strong>{desktop.disk_free_gb} GB</strong><small>of {desktop.disk_total_gb} GB</small></div></div></>}
+    <div className="settings-card remote-status"><ShieldCheck size={23}/><div><strong>{tab === "Desktop" ? "Local monitoring is active" : "Remote pairing is not configured"}</strong><p>{tab === "Desktop" ? "This page reads basic system metrics from the local Arcana service. It does not capture your screen." : "Remote viewing and control require an authenticated pairing flow, encrypted transport, and explicit session approval. No remote port is exposed by this build."}</p></div></div>
+    <p className="workspace-note">Screen capture and remote keyboard/mouse control are intentionally not enabled until the consent and secure-pairing components are implemented and tested.</p>
+  </section>;
+
+  if (tab === "Integrations") return <section className="content-page">
+    <PageHeader eyebrow="CONNECTED WORKSPACE" title="Integrations" subtitle="Open your services here. Secure account linking will be added through official OAuth flows."/>
+    <div className="integration-grid">{[{name:"Gmail",url:"https://mail.google.com",desc:"Email and inbox"},{name:"Google Calendar",url:"https://calendar.google.com",desc:"Events and schedules"},{name:"Google Drive",url:"https://drive.google.com",desc:"Cloud files"},{name:"Google Docs",url:"https://docs.google.com",desc:"Documents"},{name:"Google Tasks",url:"https://tasks.google.com",desc:"To-do lists"},{name:"Instagram",url:"https://www.instagram.com",desc:"Social account"}].map(item => <a className="integration-card" href={item.url} target="_blank" rel="noreferrer" key={item.name}><div><strong>{item.name}</strong><span>{item.desc}</span></div><ExternalLink size={16}/></a>)}</div>
+    <div className="settings-card remote-status"><ShieldCheck size={22}/><div><strong>Account connections are not yet authorised</strong><p>These are safe shortcuts for now. Arcana does not have access to your inbox, files, calendar or Instagram account through these links.</p></div></div>
+  </section>;
+
+  if (tab === "Appearance") return <section className="content-page">
+    <PageHeader eyebrow="MAKE IT YOURS" title="Custom appearance" subtitle="Choose a wallpaper and tune how strongly it shows through."/>
+    <div className="settings-card wallpaper-card"><div><strong>Desktop background</strong><p>Images stay on this device. JPG, PNG or WebP, up to 8 MB.</p></div><label className="primary-button wallpaper-upload">Choose image<input type="file" accept="image/*" onChange={e => saveWallpaper(e.target.files?.[0])}/></label></div>
+    <div className="settings-card wallpaper-card"><div><strong>Background dimming</strong><p>Adjust readability over your wallpaper.</p></div><label className="wallpaper-slider"><span>{wallpaperDim}%</span><input type="range" min="25" max="95" value={wallpaperDim} onChange={e => { setWallpaperDim(Number(e.target.value)); localStorage.setItem("arcana-wallpaper-dim", e.target.value); }}/></label></div>
+    {wallpaper && <div className="settings-card wallpaper-preview" style={{backgroundImage:`linear-gradient(#09090dcc,#09090dcc),url("${wallpaper}")`}}>Custom wallpaper is active<button className="secondary-button" onClick={() => { localStorage.removeItem("arcana-wallpaper"); setWallpaper(""); }}>Remove wallpaper</button></div>}
+  </section>;
+
+  return null;
+}
