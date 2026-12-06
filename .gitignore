@@ -16,6 +16,7 @@ __pycache__/
 *.log
 build/
 dist/
+src-tauri/binaries/arcana-service-*.exe
 
 # Local databases and runtime data
 *.sqlite
