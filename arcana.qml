@@ -50,9 +50,9 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#151322" }
-            GradientStop { position: 0.45; color: "#10101a" }
-            GradientStop { position: 1.0; color: "#0b0c14" }
+            GradientStop { position: 0.0; color: bridge.glassEnabled ? "#bc151322" : "#151322" }
+            GradientStop { position: 0.45; color: bridge.glassEnabled ? "#c410101a" : "#10101a" }
+            GradientStop { position: 1.0; color: bridge.glassEnabled ? "#d00b0c14" : "#0b0c14" }
         }
     }
 
