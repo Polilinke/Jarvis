@@ -8,8 +8,9 @@
     "build": "tsc && vite build",
     "tauri": "tauri",
     "sidecar:build": "python scripts/build_sidecar.py",
-    "tauri:dev": "python scripts/build_sidecar.py && tauri dev",
-    "tauri:build": "python scripts/build_sidecar.py && tauri build"
+    "tauri:dev": "npm run icons:generate && python scripts/build_sidecar.py && tauri dev",
+    "tauri:build": "npm run icons:generate && python scripts/build_sidecar.py && tauri build",
+    "icons:generate": "tauri icon app-icon.svg"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.8.0",
