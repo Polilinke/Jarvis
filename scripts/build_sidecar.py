@@ -46,7 +46,6 @@ def main() -> int:
         "--workpath", str(work_dir),
         "--specpath", str(spec_dir),
         "--collect-all", "google.genai",
-        "--collect-all", "google.api_core",
         "--collect-all", "google.auth",
         "--hidden-import", "uvicorn.logging",
         "--hidden-import", "uvicorn.loops.auto",
