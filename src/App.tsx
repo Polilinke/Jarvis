@@ -417,6 +417,7 @@ export default function App() {
             <button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save changes</button>
           </div>
         </section>}
+        {activeTab === "Appearance" && <Workspace tab="Appearance"/>}
         {["News", "Tasks", "Utilities", "Desktop", "Remote", "Integrations"].includes(activeTab) && <Workspace tab={activeTab}/>}
       </section>
     </main>
