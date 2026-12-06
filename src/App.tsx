@@ -16,12 +16,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("Voice");
   const [accent, setAccent] = useState("#b49aff");
   const [cursor, setCursor] = useState({ x: 50, y: 42 });
-  const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let cancelled = false;
     async function connect() {
-      for (let attempt = 0; attempt < 24 && !cancelled; attempt++) {
+      for (let attempt = 0; attempt < 24; attempt++) {
         try {
           const healthResponse = await fetch(`${API}/health`, { cache: "no-store" });
           if (!healthResponse.ok) throw new Error("Service is starting");
@@ -30,7 +28,6 @@ export default function App() {
             fetch(`${API}/settings`),
             fetch(`${API}/messages`)
           ]);
-          if (cancelled) return;
           if (settingsResponse.ok) {
             const nextSettings = await settingsResponse.json();
             setSettings(nextSettings);
@@ -46,20 +43,14 @@ export default function App() {
           setStatus(health.ready ? "Arcana ready" : health.message);
           return;
         } catch {
-          if (!cancelled) setStatus("Starting Arcana service…");
+          setStatus("Starting Arcana service…");
           await new Promise(resolve => setTimeout(resolve, 250));
         }
       }
-      if (!cancelled) setStatus("Arcana service couldn't start. Check the service log.");
+      setStatus("Arcana service couldn't start. Check the service log.");
     }
     void connect();
-    return () => { cancelled = true; };
   }, []);
-  useEffect(() => {
-    const node = endRef.current;
-    if (node) node.scrollIntoView({ behavior: "smooth" });
-    return undefined;
-  }, [messages]);
   async function send() {
     const value = draft.trim();
     if (!value) return;
@@ -94,7 +85,7 @@ export default function App() {
       <section className="conversation glass">
         <div className="chatHead"><h2>Conversation</h2><span>PRIVATE ON THIS DEVICE</span></div>
         {messages.length===0 ? <div className="empty">Your conversation will appear here.</div> :
-          <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><b>{m.role==="you"?"YOU":"ARCANA"}</b><p>{m.text}</p></article>)}<div ref={endRef}/></div>}
+          <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><b>{m.role==="you"?"YOU":"ARCANA"}</b><p>{m.text}</p></article>)}</div>}
         <div className="composer"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Message Arcana…" aria-label="Message Arcana"/><button className="soft" onClick={listenOnce}>{listening?<MicOff/>:<Mic/>}<span>{listening?"STOP":"LISTEN"}</span></button><button className="send" onClick={send} disabled={busy}><Send/><span>{busy?"THINKING":"SEND"}</span></button></div>
       </section>
       </>}
