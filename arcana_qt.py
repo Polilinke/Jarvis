@@ -546,15 +546,18 @@ def enable_windows_acrylic(window):
         return False
     try:
         hwnd = int(window.winId())
-        value = ctypes.c_int(3)  # DWMSBT_TRANSIENTWINDOW / Desktop Acrylic on Windows 11
         setter = ctypes.windll.dwmapi.DwmSetWindowAttribute
         setter.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
         setter.restype = ctypes.c_long
-        result = setter(ctypes.c_void_p(hwnd), 38, ctypes.byref(value), ctypes.sizeof(value))
+        # Dark caption, rounded frame, and Desktop Acrylic on supported Windows 11.
+        for attribute, value in ((20, 1), (33, 2), (35, 0x1B1012), (36, 0xFFF3F8)):
+            data = ctypes.c_int(value)
+            setter(ctypes.c_void_p(hwnd), attribute, ctypes.byref(data), ctypes.sizeof(data))
+        backdrop = ctypes.c_int(3)  # DWMSBT_TRANSIENTWINDOW
+        result = setter(ctypes.c_void_p(hwnd), 38, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
         return result == 0
     except (AttributeError, OSError, TypeError, ValueError):
         return False
-
 
 def main():
     load_dotenv(ROOT / ".env")
