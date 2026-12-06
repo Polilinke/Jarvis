@@ -146,12 +146,13 @@ def _voice_for_profile(profile: str) -> str:
     return selected or ""
 
 
-def _speak_reply(text: str, profile: str) -> None:
+def _speak_reply(text: str, profile: str, style: str = "Natural") -> None:
     try:
         from providers.voice import speak
         voice_name = _voice_for_profile(profile)
+        rate = -1 if style == "Warm & relaxed" else (1 if style == "Bright & expressive" else 0)
         with voice_lock:
-            speak(text, voice_name=voice_name)
+            speak(text, voice_name=voice_name, rate=rate)
     except Exception as exc:
         print(f"Arcana speech output failed: {exc}", file=sys.stderr)
 
@@ -264,7 +265,7 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
     if settings.get("voice_enabled") and reply:
         threading.Thread(
             target=_speak_reply,
-            args=(reply, str(settings.get("voice_profile", "British Male"))),
+            args=(reply, str(settings.get("voice_profile", "British Male")), str(settings.get("voice_style", "Natural"))),
             daemon=True,
         ).start()
     return {"reply": reply, "should_exit": should_exit}
@@ -285,7 +286,7 @@ async def speak_test() -> dict[str, bool]:
     profile = str(settings.get("voice_profile", "British Male"))
     threading.Thread(
         target=_speak_reply,
-        args=(f"Hello. This is Arcana speaking with the {profile} voice profile.", profile),
+        args=(f"Hello. This is Arcana speaking with the {profile} voice profile.", profile, str(settings.get("voice_style", "Natural"))),
         daemon=True,
     ).start()
     return {"success": True}
