@@ -1,68 +1,44 @@
 # Arcana
 
-A Gemini-powered voice companion with a redesigned desktop dashboard and local, persistent memory.
+A Gemini-powered voice companion with a Qt Quick desktop interface and local, persistent memory.
 
-## Start
+## Run on Windows
 
-1. Create a virtual environment: `python -m venv venv`
-2. Install dependencies: `venv\\Scripts\\python.exe -m pip install -r requirements.txt`
-3. Copy `.env.example` to `.env` and add your Gemini API key.
-4. Run `venv\\Scripts\\python.exe main.py` from this folder.
-
-## Run on Windows after extracting
-
-Open Command Prompt in the extracted `Jarvis-main` folder (the folder that contains `desktop.py` and `requirements.txt`). Then run:
+Use Python 3.11. From the extracted `Jarvis-main` folder (the folder containing `desktop.py` and `requirements.txt`), open Command Prompt and run:
 
 ```bat
-py -m venv venv
+py -3.11 -m venv venv
 venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Create a `.env` file in that same folder with your Gemini key:
+Create a `.env` file in the same folder with your Gemini key:
 
 ```text
 GEMINI_API_KEY=your_key_here
 ```
 
-Then start Arcana:
+Start Arcana:
 
 ```bat
 venv\Scripts\python.exe desktop.py
 ```
 
-You only need to create the virtual environment and install requirements once for that extracted folder. Later launches use the final command.
+The Qt interface adds a larger one-time download during installation. In GitHub Desktop, use **Fetch origin** and **Pull origin** before launching to get the current version. The terminal assistant remains available with `venv\Scripts\python.exe main.py`.
 
-## Desktop app
+## Desktop features
 
-Run `venv\\Scripts\\python.exe desktop.py` from this folder to open the native
-desktop chat window. It uses the same local memory database as the terminal app.
+The always-visible conversation and voice core stay uncluttered. The side buttons open Settings, Tools, Memories, and Connections when needed. The central rings react to microphone input during Live Talk, Arcana's Live voice output, and optional PC speaker level monitoring. Choose an accent color from the header or Settings.
 
-Click **LISTEN** for offline push-to-talk transcription; recognized text is
-sent as a normal Gemini chat message. Click **VOICE ON** to mute or unmute
-Windows spoken replies to typed chat.
+**LISTEN** transcribes one phrase locally with Vosk, then sends the recognized text to Gemini. **LIVE** streams microphone audio to Gemini while active and plays Gemini's spoken replies. **VOICE ON/OFF** controls spoken replies to typed chat. **Hey Arcana** wake word listening is off by default and runs locally with Vosk when enabled.
 
-Click **LIVE** for a real-time spoken conversation with Gemini 4 Live. The central rings respond separately to your microphone, Arcana’s speech, and optional PC speaker audio. Use **COLORS** in the top bar to choose a preset or custom accent. Drag the dotted grip on a dashboard card to move it up or down; use Settings to show or hide the side panels. The app uses a translucent Windows backdrop where supported and a dark glass-style fallback elsewhere. **WAKE WORD** is off by default; when enabled, Vosk listens locally for “Hey Arcana” and then starts a one phrase recording. Use the button again to stop standby listening. Arcana asks before opening apps and websites.
-While this mode is active, microphone audio streams to Google and spoken replies
-play through your default audio output. It uses medium background reasoning.
-Click **LIVE STOP** to end the session. The default Windows microphone must be
-available. First use of LISTEN downloads an offline English speech model
-(about 36 MB) into data/.
+The optional PC audio meter only measures speaker level on this PC while enabled. It does not save or upload captured system audio. Windows 11 may provide an Acrylic system backdrop; the glass-card styling remains in the app if that backdrop is unavailable.
 
-Use **START MONITOR** in the System Audio card to make the third ring react to what your PC is playing. It captures speaker loopback only while enabled, calculates a live level on this PC, and does not save or send the audio. It requires Windows to expose a loopback device.
-
-Conversation history and long-term notes are stored locally in `data/jarvis.db`.
-Use `/help` in the app for memory controls. `/clear` only removes conversation
-context; use `/forget <number>` to delete a saved long-term note.
+Conversation history and long-term notes are stored locally in `data/jarvis.db`. Use `/help`, `/remember`, `/memories`, `/forget`, and `/clear` in chat for memory controls.
 
 ## Account connections
 
-The **CONNECTIONS** panel can sign in to Google with read-only access for Calendar, Drive file names, and optionally recent Gmail headers. You must create a Desktop OAuth client, enable the selected Google APIs, and save its JSON as `data/google_client_secret.json`. Arcana stores the OAuth token in ignored local `data/google_token.json`; never share or commit these files. See [Google’s desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app). The Instagram button opens Instagram in your browser. Meta’s official API supports Creator and Business accounts, not personal-account messaging; Arcana’s Meta sign-in still needs the account type and app credentials.
+The **Connections** drawer can sign in to Google with read-only Calendar, Drive file-name, and optional Gmail header access. Create a Desktop OAuth client, enable the selected Google APIs, and save its JSON as `data/google_client_secret.json`. Arcana stores the OAuth token in ignored local `data/google_token.json`; never share or commit these files. See [Google's desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app). Instagram opens in your browser; Meta's official API requires a supported Creator or Business account and separate app credentials for account integration.
 
 ## Privacy
 
-Arcana stores its database locally. The optional System Audio monitor measures speaker volume locally only while enabled; it never saves or uploads the captured audio. Typed chat sends your text, recent
-conversation history, and relevant saved memories to Gemini. **LISTEN** captures
-audio only after you press it; Vosk transcribes locally and sends only the
-recognized text. **WAKE WORD** listens for its phrase on this PC using Vosk; standby audio is not uploaded. **LIVE TALK** streams microphone audio to Google while active
-and does not save audio in Arcana. Spoken typed-chat replies use the default
-Windows text-to-speech voice.
+Typed chat sends your text, recent conversation history, and relevant saved memories to Gemini. **LISTEN** captures audio only after you press it; Vosk transcribes locally and sends only recognized text. **LIVE** sends microphone audio to Google while active and does not save audio in Arcana. **Wake word** listening is local. **PC AUDIO METER** measures local speaker volume only while enabled and never saves or uploads the captured audio. Spoken typed-chat replies use the Windows text-to-speech voice.
