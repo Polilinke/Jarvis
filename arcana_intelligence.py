@@ -67,6 +67,8 @@ async def available_models() -> dict[str, Any]:
 async def choose_model(request: ModelRequest) -> dict[str, Any]:
     provider = _provider()
     model = request.model.strip()
+    if not model:
+        raise HTTPException(400, "Enter a model ID.")
     fallbacks = []
     for candidate in request.fallback_models:
         candidate = candidate.strip()
