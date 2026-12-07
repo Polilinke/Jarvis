@@ -268,9 +268,9 @@ export default function App() {
     recognition.onend = () => {
       const command = wakeCommandRef.current.trim();
       wakeRecognitionRef.current = null;
-      wakeArmedRef.current = false;
       wakeCommandRef.current = "";
       if (command) {
+        wakeArmedRef.current = false;
         wakeEnabledRef.current = false;
         setWakeWordEnabled(false);
         setActiveTab("Chat");
