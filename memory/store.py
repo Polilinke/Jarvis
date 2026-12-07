@@ -117,7 +117,6 @@ class MemoryStore:
             )
             self.connection.commit()
         return cursor.rowcount > 0
-
     def add_message(self, role: str, content: str, conversation_id: int | None = None) -> None:
         with self._lock:
             self.connection.execute(
@@ -168,6 +167,15 @@ class MemoryStore:
                 "INSERT OR IGNORE INTO memories(content, source) VALUES (?, ?)", (content, source)
             )
             self.connection.commit()
+
+    def update_memory(self, memory_id: int, content: str) -> bool:
+        with self._lock:
+            cursor = self.connection.execute(
+                "UPDATE memories SET content = ? WHERE id = ?",
+                (content.strip()[:1000], memory_id),
+            )
+            self.connection.commit()
+        return cursor.rowcount > 0
 
     def forget(self, memory_id: int) -> bool:
         with self._lock:
