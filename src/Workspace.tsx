@@ -33,6 +33,7 @@ export function Workspace({ tab }: { tab: string }) {
   const [news, setNews] = useState<NewsItem[]>([]);
   const [newsBriefing, setNewsBriefing] = useState("");
   const [newsBriefingError, setNewsBriefingError] = useState("");
+  const [newsBriefingSources, setNewsBriefingSources] = useState<any[]>([]);
   const [aiSearchSummary, setAiSearchSummary] = useState("");
   const [aiSearchSources, setAiSearchSources] = useState<any[]>([]);
   const [newsBusy, setNewsBusy] = useState(false);
@@ -71,12 +72,12 @@ export function Workspace({ tab }: { tab: string }) {
   async function loadNews(category = newsCategory, query = newsQuery, source = newsSource) {
     setNewsBusy(true); setNewsError("");
     try { const r = await fetch(`${API}/news?category=${encodeURIComponent(category)}&query=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "News unavailable"); setNews(data.items || []);
-      setNewsBriefing(""); setNewsBriefingError("");
+      setNewsBriefing(""); setNewsBriefingError(""); setNewsBriefingSources([]);
       if ((data.items || []).length) {
         try {
           const summaryResponse = await fetch(API + "/ai/summarize", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "news", items: data.items.slice(0, 8).map((item: NewsItem) => ({ title: item.title, link: item.link, source: item.source, snippet: item.summary })) }) });
           const summaryData = await summaryResponse.json();
-          if (summaryResponse.ok) setNewsBriefing(summaryData.summary || "");
+          if (summaryResponse.ok) { setNewsBriefing(summaryData.summary || ""); setNewsBriefingSources(summaryData.sources || []); }
           else setNewsBriefingError(summaryData.detail || "AI briefing unavailable");
         } catch { setNewsBriefingError("AI briefing unavailable; headlines are still shown."); }
       } }
@@ -213,7 +214,7 @@ export function Workspace({ tab }: { tab: string }) {
     <div className="news-categories">{["Top", "India", "World", "Technology", "Science", "Business", "Health"].map(category => <button key={category} className={newsCategory === category ? "selected" : ""} onClick={() => { setNewsCategory(category); void loadNews(category); }}>{category}</button>)}</div>
     <div className="task-create-row news-search"><label>Search headlines <input value={newsQuery} onChange={e => setNewsQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void loadNews(newsCategory); }} placeholder="Search a topic or event"/></label><label>Publisher <input value={newsSource} onChange={e => setNewsSource(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void loadNews(newsCategory); }} placeholder="e.g. BBC, Reuters"/></label><button className="primary-button" onClick={() => void loadNews(newsCategory)}>Search</button></div>
     {newsError && <div className="workspace-warning">{newsError}</div>}
-    {newsBriefing && <article className="settings-card ai-briefing"><span className="eyebrow">ARCANA AI NEWS BRIEFING</span><h2>Key points across today's headlines</h2><p>{newsBriefing}</p></article>}
+    {newsBriefing && <article className="settings-card ai-briefing"><span className="eyebrow">ARCANA AI NEWS BRIEFING</span><h2>Key points across today's headlines</h2><p>{newsBriefing}</p><div className="ai-source-list">{newsBriefingSources.map((source:any)=><a key={source.number} href={source.url} target="_blank" rel="noreferrer">[{source.number}] {source.source || source.title} <ExternalLink size={12}/></a>)}</div></article>}
     {newsBriefingError && <p className="workspace-note">{newsBriefingError}</p>}
     <div className="news-grid">{news.map((item, i) => <article className="news-card" key={item.link || i}><span className="eyebrow">{item.source} · {item.published}</span><h2>{item.title}</h2>{item.summary && <p>{item.summary}</p>}<a href={item.link} target="_blank" rel="noreferrer">Read original <ExternalLink size={13}/></a></article>)}{!news.length && !newsBusy && !newsError && <div className="empty-state">No headlines loaded yet.</div>}</div>
     <p className="workspace-note">Headlines are fetched from Google News RSS. Always open the original publisher for full reporting and context.</p>
