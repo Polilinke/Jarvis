@@ -17,6 +17,21 @@ fn main() {
             std::fs::create_dir_all(&data_dir)?;
             let data_dir = data_dir.to_string_lossy().into_owned();
 
+            // In development, load the project-root .env. In an installed
+            // build, use the user's Arcana app-data .env instead. Never bundle
+            // API keys into the sidecar executable or repository.
+            let project_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap_or(std::path::Path::new("."));
+            let project_env_file = project_root.join(".env");
+            let app_data_env_file = std::path::PathBuf::from(&data_dir).join(".env");
+            let env_file = if project_env_file.is_file() {
+                project_env_file
+            } else {
+                app_data_env_file
+            };
+            let env_file = env_file.to_string_lossy().into_owned();
+
             let (mut events, child) = app
                 .shell()
                 .sidecar("arcana-service")?
@@ -24,6 +39,7 @@ fn main() {
                 .set_process_group(true)
                 .kill_on_drop(true)
                 .env("ARCANA_DATA_DIR", data_dir)
+                .env("ARCANA_ENV_FILE", env_file)
                 .spawn()?;
 
             app.manage(ArcanaServiceChild(Mutex::new(Some(child))));
