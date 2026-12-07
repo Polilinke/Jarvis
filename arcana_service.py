@@ -25,6 +25,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from arcana_extras import router as extras_router
+from arcana_reminders import schedule as schedule_reminder, remove as remove_reminder
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("ARCANA_DATA_DIR", ROOT / "data")).expanduser()
@@ -77,6 +78,7 @@ class TaskCreate(BaseModel):
     title: str
     due_at: str | None = None
     priority: str = "Normal"
+    recurrence: str = "None"
 
 
 class TaskUpdate(BaseModel):
@@ -84,6 +86,7 @@ class TaskUpdate(BaseModel):
     due_at: str | None = None
     priority: str | None = None
     completed: bool | None = None
+    recurrence: str | None = None
 
 
 class SettingsRequest(BaseModel):
@@ -214,7 +217,10 @@ async def startup() -> None:
     from memory.store import MemoryStore
     store = MemoryStore(str(DATABASE_FILE))
     with store._lock:
-        store.connection.execute("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, due_at TEXT, priority TEXT NOT NULL DEFAULT 'Normal', completed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        store.connection.execute("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, due_at TEXT, priority TEXT NOT NULL DEFAULT 'Normal', completed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, recurrence TEXT NOT NULL DEFAULT 'None')")
+        task_columns = {row["name"] for row in store.connection.execute("PRAGMA table_info(tasks)")}
+        if "recurrence" not in task_columns:
+            store.connection.execute("ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'None'")
         store.connection.commit()
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key:
@@ -353,7 +359,7 @@ async def list_tasks() -> list[dict[str, Any]]:
         return []
     def read() -> list[dict[str, Any]]:
         with store._lock:
-            rows = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at FROM tasks ORDER BY completed ASC, id DESC").fetchall()
+            rows = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at, recurrence FROM tasks ORDER BY completed ASC, id DESC").fetchall()
         return [{**dict(row), "completed": bool(row["completed"])} for row in rows]
     return await asyncio.to_thread(read)
 
@@ -367,13 +373,17 @@ async def create_task(request: TaskCreate) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Task title cannot be empty.")
     if request.priority not in ("Low", "Normal", "High"):
         raise HTTPException(status_code=400, detail="Invalid task priority.")
+    if request.recurrence not in ("None", "Daily", "Weekly"):
+        raise HTTPException(status_code=400, detail="Invalid task recurrence.")
     def write() -> dict[str, Any]:
         with store._lock:
-            cursor = store.connection.execute("INSERT INTO tasks(title, due_at, priority) VALUES (?, ?, ?)", (title[:240], request.due_at, request.priority))
+            cursor = store.connection.execute("INSERT INTO tasks(title, due_at, priority, recurrence) VALUES (?, ?, ?, ?)", (title[:240], request.due_at, request.priority, request.recurrence))
             store.connection.commit()
-            row = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at FROM tasks WHERE id=?", (cursor.lastrowid,)).fetchone()
+            row = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at, recurrence FROM tasks WHERE id=?", (cursor.lastrowid,)).fetchone()
         return {**dict(row), "completed": bool(row["completed"])}
-    return await asyncio.to_thread(write)
+    result = await asyncio.to_thread(write)
+    await asyncio.to_thread(schedule_reminder, result["id"], result["title"], result["due_at"], result["recurrence"], DATA_DIR)
+    return result
 
 
 @app.patch("/tasks/{task_id}")
@@ -385,11 +395,13 @@ async def update_task(task_id: int, request: TaskUpdate) -> dict[str, bool]:
         return {"success": True}
     if "priority" in updates and updates["priority"] not in ("Low", "Normal", "High"):
         raise HTTPException(status_code=400, detail="Invalid task priority.")
+    if "recurrence" in updates and updates["recurrence"] not in ("None", "Daily", "Weekly"):
+        raise HTTPException(status_code=400, detail="Invalid task recurrence.")
     if "title" in updates:
         updates["title"] = str(updates["title"] or "").strip()[:240]
         if not updates["title"]:
             raise HTTPException(status_code=400, detail="Task title cannot be empty.")
-    if not set(updates).issubset({"title", "due_at", "priority", "completed"}):
+    if not set(updates).issubset({"title", "due_at", "priority", "completed", "recurrence"}):
         raise HTTPException(status_code=400, detail="Invalid task fields.")
     def write() -> bool:
         with store._lock:
@@ -400,6 +412,11 @@ async def update_task(task_id: int, request: TaskUpdate) -> dict[str, bool]:
         return cursor.rowcount > 0
     if not await asyncio.to_thread(write):
         raise HTTPException(status_code=404, detail="Task not found.")
+    with store._lock:
+        task = store.connection.execute("SELECT id,title,due_at,recurrence,completed FROM tasks WHERE id=?", (task_id,)).fetchone()
+    if task:
+        if task["completed"]: await asyncio.to_thread(remove_reminder, task_id)
+        else: await asyncio.to_thread(schedule_reminder, task_id, task["title"], task["due_at"], task["recurrence"], DATA_DIR)
     return {"success": True}
 
 
@@ -411,6 +428,7 @@ async def remove_task(task_id: int) -> dict[str, bool]:
         with store._lock:
             cursor = store.connection.execute("DELETE FROM tasks WHERE id=?", (task_id,))
             store.connection.commit()
+        await asyncio.to_thread(remove_reminder, task_id)
         return cursor.rowcount > 0
     if not await asyncio.to_thread(write):
         raise HTTPException(status_code=404, detail="Task not found.")
