@@ -180,6 +180,7 @@ export default function App() {
     const value = (overrideText ?? draft).trim();
     if (!value || busy || conversationId === null) return;
     const musicSearch = value.match(/^(?:arcana[, ]*)?(?:search|find) (?:for )?(?:music|a song|the song)?\s*(?:for )?(.+)$/i);
+    const playSpecific = value.match(/^(?:arcana[, ]*)?play (?:the song )?(.+)$/i);
     const musicAction = /^(?:arcana[, ]*)?(?:pause|stop) (?:the )?(?:music|song|resona)$/i.test(value) ? "pause"
       : /^(?:arcana[, ]*)?(?:play|resume) (?:the )?(?:music|song|resona)$/i.test(value) ? "play"
       : /^(?:arcana[, ]*)?(?:next|skip)(?: song| track)?$/i.test(value) ? "next"
@@ -188,6 +189,11 @@ export default function App() {
       const query = musicSearch[1].trim();
       setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: `Searching Resona for “${query}”.` }]);
       setDraft(""); setActiveTab("Music"); sendResonaCommand("search", { query }); return;
+    }
+    if (playSpecific?.[1] && !/^(music|song|resona)$/i.test(playSpecific[1].trim())) {
+      const query = playSpecific[1].trim();
+      setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: `Finding “${query}” in Resona and starting the closest match.` }]);
+      setDraft(""); setActiveTab("Music"); sendResonaCommand("play-search", { query }); return;
     }
     if (musicAction) {
       const labels: Record<string,string> = { pause: "Pausing Resona.", play: "Resuming Resona.", next: "Skipping to the next track.", previous: "Going to the previous track." };
