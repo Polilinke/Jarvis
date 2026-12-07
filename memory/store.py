@@ -194,14 +194,31 @@ class MemoryStore:
         return int(row["c"])
 
     def search_memories(self, query: str, limit: int) -> list[Memory]:
-        terms = [term.lower() for term in query.split() if len(term) > 2]
+        """Rank relevant saved facts by phrase, token and partial-word matches."""
+        stop_words = {"the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has", "had", "you", "your", "about", "what", "when", "where", "how"}
+        terms = [term.lower().strip(".,!?;:'\"()[]{}") for term in query.split()]
+        terms = [term for term in terms if len(term) > 2 and term not in stop_words]
+        normalized_query = " ".join(terms)
         with self._lock:
-            rows = self.connection.execute("SELECT id, content FROM memories ORDER BY id DESC").fetchall()
-        scored: list[tuple[int, Memory]] = []
+            rows = self.connection.execute(
+                "SELECT id, content FROM memories ORDER BY id DESC"
+            ).fetchall()
+        scored: list[tuple[float, Memory]] = []
         for row in rows:
             content = row["content"]
-            score = sum(term in content.lower() for term in terms)
-            if not query or score:
+            lowered = content.lower()
+            words = {word.strip(".,!?;:'\"()[]{}") for word in lowered.split()}
+            score = 0.0
+            if normalized_query and normalized_query in lowered:
+                score += 5.0
+            for term in terms:
+                if term in lowered:
+                    score += 2.0
+                elif any(word.startswith(term) or term.startswith(word) for word in words if len(word) > 2):
+                    score += 0.8
+            if not terms:
+                score = 1.0
+            if score > 0:
                 scored.append((score, Memory(row["id"], content)))
         scored.sort(key=lambda pair: (pair[0], pair[1].id), reverse=True)
-        return [memory for _, memory in scored[:limit]]
+        return [memory for _, memory in scored[:max(0, limit)]]
