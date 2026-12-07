@@ -179,6 +179,21 @@ export default function App() {
   async function send(overrideText?: string) {
     const value = (overrideText ?? draft).trim();
     if (!value || busy || conversationId === null) return;
+    const musicSearch = value.match(/^(?:arcana[, ]*)?(?:search|find) (?:for )?(?:music|a song|the song)?\s*(?:for )?(.+)$/i);
+    const musicAction = /^(?:arcana[, ]*)?(?:pause|stop) (?:the )?(?:music|song|resona)$/i.test(value) ? "pause"
+      : /^(?:arcana[, ]*)?(?:play|resume) (?:the )?(?:music|song|resona)$/i.test(value) ? "play"
+      : /^(?:arcana[, ]*)?(?:next|skip)(?: song| track)?$/i.test(value) ? "next"
+      : /^(?:arcana[, ]*)?(?:previous|back)(?: song| track)?$/i.test(value) ? "previous" : "";
+    if (musicSearch?.[1]) {
+      const query = musicSearch[1].trim();
+      setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: `Searching Resona for “${query}”.` }]);
+      setDraft(""); setActiveTab("Music"); sendResonaCommand("search", { query }); return;
+    }
+    if (musicAction) {
+      const labels: Record<string,string> = { pause: "Pausing Resona.", play: "Resuming Resona.", next: "Skipping to the next track.", previous: "Going to the previous track." };
+      setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: labels[musicAction] }]);
+      setDraft(""); setActiveTab("Music"); sendResonaCommand(musicAction); return;
+    }
     setMessages(current => [...current, { role: "you", text: value }]);
     setDraft("");
     setBusy(true);
@@ -510,7 +525,7 @@ export default function App() {
               <div className="message-list">
                 {messages.map((message, index) => (
                   <article className={`message-row ${message.role}`} key={index}>
-                    {message.role === "arcana" && <div className="assistant-avatar pixel-avatar"><ArcanaPixelFace mood={busy ? "thinking" : "idle"} size={30}/></div>}
+                    {message.role === "arcana" && <div className="assistant-avatar pixel-avatar"><ArcanaPixelFace mood={listening ? "listening" : busy ? "thinking" : "idle"} size={30}/></div>}
                     <div className="message-bubble">
                       <div className="message-author">{message.role === "you" ? "You" : "Arcana"}</div>
                       <p>{message.text}</p>
