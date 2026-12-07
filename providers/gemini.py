@@ -11,6 +11,7 @@ class GeminiProvider:
     def __init__(self, api_key: str, model_name: str = "gemini-3.5-flash-lite") -> None:
         self.client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
         self.model_name = model_name
+        self.fallback_models: list[str] = []
 
     def reply(
         self,
@@ -35,8 +36,25 @@ Recent conversation:
 
 User: {message}
 Arcana:"""
-        response = self.client.models.generate_content(
-            model=self.model_name,
-            contents=prompt,
-        )
-        return (response.text or "I didn't receive a usable response.").strip()
+        candidates = [self.model_name] + [
+            model for model in self.fallback_models
+            if model and model != self.model_name
+        ]
+        last_error: Exception | None = None
+        for model in candidates:
+            try:
+                response = self.client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                )
+                text = (response.text or "").strip()
+                if not text:
+                    raise RuntimeError(f"{model} returned an empty response")
+                self.model_name = model
+                return text
+            except Exception as exc:
+                last_error = exc
+        raise RuntimeError(
+            "All configured Gemini models failed. Check model access, quota and connection. "
+            + str(last_error)
+        ) from last_error
