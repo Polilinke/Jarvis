@@ -428,10 +428,11 @@ async def remove_task(task_id: int) -> dict[str, bool]:
         with store._lock:
             cursor = store.connection.execute("DELETE FROM tasks WHERE id=?", (task_id,))
             store.connection.commit()
-        await asyncio.to_thread(remove_reminder, task_id)
         return cursor.rowcount > 0
-    if not await asyncio.to_thread(write):
+    removed = await asyncio.to_thread(write)
+    if not removed:
         raise HTTPException(status_code=404, detail="Task not found.")
+    await asyncio.to_thread(remove_reminder, task_id)
     return {"success": True}
 
 
