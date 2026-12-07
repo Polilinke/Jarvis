@@ -91,13 +91,16 @@ class TaskUpdate(BaseModel):
     recurrence: str | None = None
 
 
+class MemoryUpdate(BaseModel):
+    content: str
+
+
 class SettingsRequest(BaseModel):
     accent: str | None = None
     voice_profile: str | None = None
     voice_style: str | None = None
     response_style: str | None = None
     voice_enabled: bool | None = None
-
 
 def _read_settings() -> dict[str, Any]:
     try:
@@ -197,8 +200,7 @@ async def startup() -> None:
     for root in search_roots:
         current = root.resolve()
         for _ in range(7):
-            candidate = current / ".env"
-            if candidate not in env_files:
+            candidate = current / ".env"            if candidate not in env_files:
                 env_files.append(candidate)
             if current.parent == current:
                 break
@@ -297,8 +299,7 @@ async def messages(conversation_id: int | None = None) -> list[dict[str, str]]:
 @app.post("/chat")
 async def chat(request: ChatRequest) -> dict[str, Any]:
     if assistant is None:
-        raise HTTPException(status_code=503, detail="Gemini is not configured. Add GEMINI_API_KEY and restart Arcana.")
-    text = request.text.strip()
+        raise HTTPException(status_code=503, detail="Gemini is not configured. Add GEMINI_API_KEY and restart Arcana.")    text = request.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
     conversation_id = request.conversation_id
@@ -397,8 +398,7 @@ async def update_task(task_id: int, request: TaskUpdate) -> dict[str, bool]:
         return {"success": True}
     if "priority" in updates and updates["priority"] not in ("Low", "Normal", "High"):
         raise HTTPException(status_code=400, detail="Invalid task priority.")
-    if "recurrence" in updates and updates["recurrence"] not in ("None", "Daily", "Weekly"):
-        raise HTTPException(status_code=400, detail="Invalid task recurrence.")
+    if "recurrence" in updates and updates["recurrence"] not in ("None", "Daily", "Weekly"):        raise HTTPException(status_code=400, detail="Invalid task recurrence.")
     if "title" in updates:
         updates["title"] = str(updates["title"] or "").strip()[:240]
         if not updates["title"]:
@@ -486,7 +486,26 @@ async def memories() -> list[dict[str, Any]]:
     if store is None:
         return []
     items = await asyncio.to_thread(store.search_memories, "", 30)
-    return [{"id": item.id, "text": item.content} for item in items]
+    with store._lock:
+        rows = store.connection.execute("SELECT id, content, source, created_at FROM memories ORDER BY id DESC LIMIT 100").fetchall()
+    return [{"id": row["id"], "text": row["content"], "source": row["source"], "created_at": row["created_at"]} for row in rows]
+
+
+@app.patch("/memories/{memory_id}")
+async def edit_memory(memory_id: int, request: MemoryUpdate) -> dict[str, bool]:
+    content = request.content.strip()
+    if not content or len(content) > 1000:
+        raise HTTPException(status_code=400, detail="Memory must contain 1–1000 characters.")
+    if store is None or not await asyncio.to_thread(store.update_memory, memory_id, content):
+        raise HTTPException(status_code=404, detail="Memory not found.")
+    return {"success": True}
+
+
+@app.delete("/memories/{memory_id}")
+async def delete_memory(memory_id: int) -> dict[str, bool]:
+    if store is None or not await asyncio.to_thread(store.forget, memory_id):
+        raise HTTPException(status_code=404, detail="Memory not found.")
+    return {"success": True}
 
 
 @app.get("/settings")
@@ -497,8 +516,7 @@ async def get_settings() -> dict[str, Any]:
 @app.post("/settings")
 async def update_settings(request: SettingsRequest) -> dict[str, Any]:
     global settings
-    updates = request.model_dump(exclude_none=True)
-    accent = updates.get("accent")
+    updates = request.model_dump(exclude_none=True)    accent = updates.get("accent")
     if accent is not None and (
         not isinstance(accent, str) or len(accent) not in (7, 9)
         or not accent.startswith("#")
