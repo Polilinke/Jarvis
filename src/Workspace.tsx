@@ -40,6 +40,7 @@ export function Workspace({ tab }: { tab: string }) {
   const [timerRunning, setTimerRunning] = useState(false);
   const [wallpaper, setWallpaper] = useState(() => localStorage.getItem("arcana-wallpaper") || "");
   const [wallpaperDim, setWallpaperDim] = useState(() => Number(localStorage.getItem("arcana-wallpaper-dim") || "72"));
+  const [wallpaperBlur, setWallpaperBlur] = useState(() => Number(localStorage.getItem("arcana-wallpaper-blur") || "0"));
 
   async function loadTasks() {
     try { const r = await fetch(`${API}/tasks`); if (r.ok) setTasks(await r.json()); }
@@ -146,7 +147,8 @@ export function Workspace({ tab }: { tab: string }) {
     if (wallpaper) document.documentElement.style.setProperty("--arcana-wallpaper", `url("${wallpaper}")`);
     else document.documentElement.style.removeProperty("--arcana-wallpaper");
     document.documentElement.style.setProperty("--wallpaper-dim", String(wallpaperDim / 100));
-  }, [wallpaper, wallpaperDim]);
+    document.documentElement.style.setProperty("--wallpaper-blur", wallpaperBlur + "px");
+  }, [wallpaper, wallpaperDim, wallpaperBlur]);
 
   if (tab === "Search") return <section className="content-page">
     <PageHeader eyebrow="THE OPEN WEB" title="Web search" subtitle="Search the web and open results in your browser."/>
@@ -205,6 +207,7 @@ export function Workspace({ tab }: { tab: string }) {
     <PageHeader eyebrow="MAKE IT YOURS" title="Custom appearance" subtitle="Choose a wallpaper and tune how strongly it shows through."/>
     <div className="settings-card wallpaper-card"><div><strong>Desktop background</strong><p>Images stay on this device. JPG, PNG or WebP, up to 8 MB.</p></div><label className="primary-button wallpaper-upload">Choose image<input type="file" accept="image/*" onChange={e => saveWallpaper(e.target.files?.[0])}/></label></div>
     <div className="settings-card wallpaper-card"><div><strong>Background dimming</strong><p>Adjust readability over your wallpaper.</p></div><label className="wallpaper-slider"><span>{wallpaperDim}%</span><input type="range" min="25" max="95" value={wallpaperDim} onChange={e => { setWallpaperDim(Number(e.target.value)); localStorage.setItem("arcana-wallpaper-dim", e.target.value); }}/></label></div>
+    <div className="settings-card wallpaper-card"><div><strong>Background blur</strong><p>Soften the wallpaper without blurring the Arcana interface.</p></div><label className="wallpaper-slider"><span>{wallpaperBlur}px</span><input type="range" min="0" max="18" value={wallpaperBlur} onChange={e => { setWallpaperBlur(Number(e.target.value)); localStorage.setItem("arcana-wallpaper-blur", e.target.value); }}/></label></div>
     {wallpaper && <div className="settings-card wallpaper-preview" style={{backgroundImage:`linear-gradient(#09090dcc,#09090dcc),url("${wallpaper}")`}}>Custom wallpaper is active<button className="secondary-button" onClick={() => { localStorage.removeItem("arcana-wallpaper"); setWallpaper(""); }}>Remove wallpaper</button></div>}
   </section>;
 
