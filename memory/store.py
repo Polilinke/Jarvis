@@ -27,6 +27,7 @@ class MemoryStore:
                 CREATE TABLE IF NOT EXISTS conversations (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     title TEXT NOT NULL DEFAULT 'New chat',
+                    folder TEXT NOT NULL DEFAULT 'General',
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -44,6 +45,9 @@ class MemoryStore:
                 );
                 """
             )
+            conversation_columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(conversations)")}
+            if "folder" not in conversation_columns:
+                self.connection.execute("ALTER TABLE conversations ADD COLUMN folder TEXT NOT NULL DEFAULT 'General'")
             columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(messages)")}
             if "conversation_id" not in columns:
                 self.connection.execute("ALTER TABLE messages ADD COLUMN conversation_id INTEGER")
@@ -87,7 +91,7 @@ class MemoryStore:
     def list_conversations(self, limit: int = 100) -> list[dict]:
         with self._lock:
             rows = self.connection.execute(
-                """SELECT c.id, c.title, c.created_at, c.updated_at,
+                """SELECT c.id, c.title, c.folder, c.created_at, c.updated_at,
                           (SELECT content FROM messages m WHERE m.conversation_id=c.id
                            AND m.role='user' ORDER BY m.id LIMIT 1) AS preview
                    FROM conversations c ORDER BY c.updated_at DESC, c.id DESC LIMIT ?""",
@@ -117,6 +121,15 @@ class MemoryStore:
             )
             self.connection.commit()
         return cursor.rowcount > 0
+    def move_conversation(self, conversation_id: int, folder: str) -> bool:
+        with self._lock:
+            cursor = self.connection.execute(
+                "UPDATE conversations SET folder = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (folder.strip()[:40] or "General", conversation_id),
+            )
+            self.connection.commit()
+        return cursor.rowcount > 0
+
     def add_message(self, role: str, content: str, conversation_id: int | None = None) -> None:
         with self._lock:
             self.connection.execute(
