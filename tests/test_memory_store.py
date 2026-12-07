@@ -50,6 +50,8 @@ class MemoryStoreTests(unittest.TestCase):
                 )
                 self.assertEqual(store.recent_history(10, second), [("user", "Second chat")])
                 self.assertEqual(len(store.list_conversations()), 2)
+                self.assertTrue(store.move_conversation(second, "School"))
+                self.assertEqual(next(item for item in store.list_conversations() if item["id"] == second)["folder"], "School")
                 self.assertTrue(store.delete_conversation(first))
                 self.assertEqual(store.recent_history(10, first), [])
             finally:
