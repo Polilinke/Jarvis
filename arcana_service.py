@@ -233,6 +233,7 @@ async def startup() -> None:
         provider.response_style = str(settings.get("response_style", "Balanced"))
         provider.model_name = str(settings.get("model_name", provider.model_name))
         provider.fallback_models = list(settings.get("fallback_models", []))
+        provider.routing_mode = str(settings.get("routing_mode", "auto"))
         assistant = Jarvis(provider, store)
     bind_runtime(assistant, settings, _save_settings)
 
