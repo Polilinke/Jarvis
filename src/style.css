@@ -191,3 +191,27 @@ button{color:inherit}
 .news-categories{display:flex;gap:7px;overflow-x:auto;padding:0 0 13px;scrollbar-width:thin}
 .news-categories button{flex:none;padding:8px 12px;border:1px solid #ffffff18;border-radius:20px;background:#ffffff08;color:#aaa5b4;font-size:10px;cursor:pointer}
 .news-categories button.selected{border-color:var(--accent-border);background:var(--accent-soft);color:var(--accent)}
+
+
+/* Arcana AI intelligence and live hardware cards */
+.ai-briefing{margin:14px 0 18px;padding:20px;border-color:var(--accent-border);background:linear-gradient(135deg,var(--accent-soft),#14141a 62%)}
+.ai-briefing h2{margin:9px 0;color:#f0edf5;font-size:16px}
+.ai-briefing p{white-space:pre-wrap;color:#d0cbd8;font-size:12px;line-height:1.75}
+.ai-source-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.ai-source-list a{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid #ffffff1c;border-radius:8px;color:var(--accent);font-size:10px;text-decoration:none}
+.disk-volumes{display:flex;flex-direction:column;gap:15px;margin:12px 0}
+.disk-volumes h2{margin:0;font-size:13px}
+.disk-volume{display:flex;flex-direction:column;gap:8px}
+.disk-volume>div:first-child{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.disk-volume strong{font-size:11px}
+.disk-volume span{color:#9994a3;font-size:10px}
+.disk-meter{height:7px;overflow:hidden;border-radius:20px;background:#ffffff16}
+.disk-meter i{display:block;height:100%;border-radius:20px;background:var(--accent)}
+.memory-actions{display:flex;gap:7px;margin-top:12px}
+.memory-actions button,.history-card-actions button{padding:6px 9px;border:1px solid #ffffff1a;border-radius:8px;background:#ffffff08;color:#aaa5b4;font-size:10px;cursor:pointer}
+.memory-actions button:hover,.history-card-actions button:hover{border-color:var(--accent-border);color:var(--accent)}
+.history-card-actions{display:flex;gap:6px;padding:8px 9px 0 0}
+.ai-config{display:grid;gap:13px}
+.ai-config label{display:flex;flex-direction:column;gap:7px;color:#c9c4d0;font-size:11px}
+.ai-config input{height:40px;padding:0 11px;border:1px solid #ffffff20;border-radius:10px;background:#0f0f14;color:#eeeaf5;font-size:11px}
+.ai-config-note{color:#898594;font-size:10px;line-height:1.6}
