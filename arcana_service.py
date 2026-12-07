@@ -73,7 +73,8 @@ class ConversationRequest(BaseModel):
 
 
 class RenameRequest(BaseModel):
-    title: str
+    title: str | None = None
+    folder: str | None = None
 
 
 class TaskCreate(BaseModel):
@@ -280,8 +281,18 @@ async def conversation_messages(conversation_id: int) -> list[dict[str, str]]:
 
 @app.patch("/conversations/{conversation_id}")
 async def rename_conversation(conversation_id: int, request: RenameRequest) -> dict[str, bool]:
-    if store is None or not await asyncio.to_thread(store.rename_conversation, conversation_id, request.title):
+    if store is None or not await asyncio.to_thread(store.conversation_exists, conversation_id):
         raise HTTPException(status_code=404, detail="Conversation not found.")
+    if request.title is not None:
+        title = request.title.strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="Conversation title cannot be empty.")
+        await asyncio.to_thread(store.rename_conversation, conversation_id, title)
+    if request.folder is not None:
+        folder = request.folder.strip()
+        if not folder or len(folder) > 40:
+            raise HTTPException(status_code=400, detail="Folder name must contain 1–40 characters.")
+        await asyncio.to_thread(store.move_conversation, conversation_id, folder)
     return {"success": True}
 
 
