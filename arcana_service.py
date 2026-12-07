@@ -58,7 +58,7 @@ app.add_middleware(
         "http://localhost:1420", "http://127.0.0.1:1420",
     ],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS", "DELETE"],
     allow_headers=["content-type"],
 )
 
