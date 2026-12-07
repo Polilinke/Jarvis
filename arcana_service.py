@@ -25,6 +25,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from arcana_extras import router as extras_router
+from arcana_intelligence import router as intelligence_router, bind_runtime
 from arcana_reminders import schedule as schedule_reminder, remove as remove_reminder
 
 ROOT = Path(__file__).resolve().parent
@@ -49,6 +50,7 @@ voice_lock = threading.Lock()
 
 app = FastAPI(title="Arcana local service", docs_url=None, redoc_url=None)
 app.include_router(extras_router)
+app.include_router(intelligence_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -117,8 +119,7 @@ def _read_settings() -> dict[str, Any]:
 
 
 def _save_settings() -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+    DATA_DIR.mkdir(parents=True, exist_ok=True)    SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
 
 
 def _installed_voices() -> list[dict[str, str]]:
@@ -228,7 +229,10 @@ async def startup() -> None:
         from providers.gemini import GeminiProvider
         provider = GeminiProvider(api_key)
         provider.response_style = str(settings.get("response_style", "Balanced"))
+        provider.model_name = str(settings.get("model_name", provider.model_name))
+        provider.fallback_models = list(settings.get("fallback_models", []))
         assistant = Jarvis(provider, store)
+    bind_runtime(assistant, settings, _save_settings)
 
 
 @app.on_event("shutdown")
@@ -237,8 +241,7 @@ async def shutdown() -> None:
         store.close()
 
 
-@app.get("/health")
-async def health() -> dict[str, Any]:
+@app.get("/health")async def health() -> dict[str, Any]:
     ready = assistant is not None
     return {
         "ready": ready,
@@ -357,8 +360,7 @@ async def voices() -> dict[str, Any]:
 async def list_tasks() -> list[dict[str, Any]]:
     if store is None:
         return []
-    def read() -> list[dict[str, Any]]:
-        with store._lock:
+    def read() -> list[dict[str, Any]]:        with store._lock:
             rows = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at, recurrence FROM tasks ORDER BY completed ASC, id DESC").fetchall()
         return [{**dict(row), "completed": bool(row["completed"])} for row in rows]
     return await asyncio.to_thread(read)
@@ -478,7 +480,6 @@ async def desktop_status() -> dict[str, Any]:
         return {"platform": platform.platform(), "hostname": socket.gethostname(), "cpu_percent": psutil.cpu_percent(interval=0.15), "memory_percent": round(memory.percent, 1), "memory_used_gb": round(memory.used / (1024 ** 3), 2), "memory_total_gb": round(memory.total / (1024 ** 3), 2), "disk_free_gb": round(disk.free / (1024 ** 3), 1), "disk_total_gb": round(disk.total / (1024 ** 3), 1)}
     except Exception as exc:
         raise HTTPException(status_code=500, detail="System status unavailable: " + str(exc)) from exc
-
 
 @app.get("/memories")
 async def memories() -> list[dict[str, Any]]:
