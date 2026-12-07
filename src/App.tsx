@@ -59,6 +59,7 @@ export default function App() {
   const recognitionRef = useRef<any>(null);
   const wakeRecognitionRef = useRef<any>(null);
   const wakeArmedRef = useRef(false);
+  const wakeEnabledRef = useRef(false);
   const wakeCommandRef = useRef("");
 
   async function loadConversations() {
@@ -135,7 +136,7 @@ export default function App() {
       if (!cancelled) setStatus("Arcana service couldn't start. Check the service log.");
     }
     void connect();
-    return () => { cancelled = true; recognitionRef.current?.stop?.(); wakeRecognitionRef.current?.stop?.(); };
+    return () => { cancelled = true; wakeEnabledRef.current = false; recognitionRef.current?.stop?.(); wakeRecognitionRef.current?.stop?.(); };
   }, []);
 
   useEffect(() => {
@@ -214,6 +215,7 @@ export default function App() {
 
   function toggleWakeWord() {
     if (wakeWordEnabled) {
+      wakeEnabledRef.current = false;
       wakeRecognitionRef.current?.stop?.();
       wakeRecognitionRef.current = null;
       wakeArmedRef.current = false;
@@ -228,6 +230,7 @@ export default function App() {
       return;
     }
     const recognition = new SpeechRecognition();
+    wakeEnabledRef.current = true;
     recognition.lang = settings.voice_profile === "Russian Male" ? "ru-RU" : "en-GB";
     recognition.continuous = true;
     recognition.interimResults = false;
@@ -258,26 +261,35 @@ export default function App() {
       }
     };
     recognition.onerror = (event: any) => {
-      setStatus("Wake-word microphone error: " + (event.error || "unknown error"));
+      wakeEnabledRef.current = false;
       setWakeWordEnabled(false);
+      setStatus("Wake-word microphone error: " + (event.error || "unknown error"));
     };
     recognition.onend = () => {
-      setWakeWordEnabled(false);
       const command = wakeCommandRef.current.trim();
       wakeRecognitionRef.current = null;
       wakeArmedRef.current = false;
       wakeCommandRef.current = "";
       if (command) {
+        wakeEnabledRef.current = false;
+        setWakeWordEnabled(false);
         setActiveTab("Chat");
         setStatus("Wake word heard — sending request");
         window.setTimeout(() => void send(command), 120);
-      } else if (wakeWordEnabled) {
+      } else if (wakeEnabledRef.current) {
+        window.setTimeout(() => {
+          if (!wakeEnabledRef.current) return;
+          try { recognition.start(); }
+          catch { wakeEnabledRef.current = false; setWakeWordEnabled(false); setStatus("Wake-word listening stopped by the speech service."); }
+        }, 400);
+      } else {
+        setWakeWordEnabled(false);
         setStatus("Wake word listening stopped");
       }
     };
     wakeRecognitionRef.current = recognition;
     try { recognition.start(); }
-    catch (error) { setWakeWordEnabled(false); setStatus("Could not start wake-word listening: " + String(error)); }
+    catch (error) { wakeEnabledRef.current = false; setWakeWordEnabled(false); setStatus("Could not start wake-word listening: " + String(error)); }
   }
 
   async function saveSettings(next = settings) {
