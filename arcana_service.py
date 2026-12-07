@@ -198,6 +198,10 @@ async def startup() -> None:
     # parent directories as well as the sidecar and app-data directories so
     # a project-root .env is found reliably during development.
     env_files: list[Path] = []
+    configured_env_file = os.environ.get("ARCANA_ENV_FILE", "").strip()
+    if configured_env_file:
+        env_files.append(Path(configured_env_file).expanduser())
+
     search_roots = [Path.cwd(), ROOT, Path(sys.executable).resolve().parent]
     for root in search_roots:
         current = root.resolve()
@@ -208,10 +212,26 @@ async def startup() -> None:
             if current.parent == current:
                 break
             current = current.parent
-    env_files.append(DATA_DIR / ".env")
+
+    app_data_env = DATA_DIR / ".env"
+    if app_data_env not in env_files:
+        env_files.append(app_data_env)
+
+    loaded_env_files: list[Path] = []
     for env_file in env_files:
         if env_file.is_file():
             load_dotenv(env_file, override=False)
+            loaded_env_files.append(env_file.resolve())
+
+    if loaded_env_files:
+        for env_file in loaded_env_files:
+            print(f"Arcana: loaded environment file: {env_file}", file=sys.stderr)
+    else:
+        print(
+            "Arcana: no .env file found. Set ARCANA_ENV_FILE or place .env "
+            "in the project root or Arcana app-data folder.",
+            file=sys.stderr,
+        )
     if not os.getenv("GEMINI_API_KEY", "").strip():
         print(
             "Arcana: GEMINI_API_KEY was not found. Checked .env files beside "
