@@ -122,7 +122,8 @@ def _read_settings() -> dict[str, Any]:
 
 
 def _save_settings() -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)    SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
 
 
 def _installed_voices() -> list[dict[str, str]]:
@@ -200,7 +201,8 @@ async def startup() -> None:
     for root in search_roots:
         current = root.resolve()
         for _ in range(7):
-            candidate = current / ".env"            if candidate not in env_files:
+            candidate = current / ".env"
+            if candidate not in env_files:
                 env_files.append(candidate)
             if current.parent == current:
                 break
@@ -300,7 +302,8 @@ async def messages(conversation_id: int | None = None) -> list[dict[str, str]]:
 @app.post("/chat")
 async def chat(request: ChatRequest) -> dict[str, Any]:
     if assistant is None:
-        raise HTTPException(status_code=503, detail="Gemini is not configured. Add GEMINI_API_KEY and restart Arcana.")    text = request.text.strip()
+        raise HTTPException(status_code=503, detail="Gemini is not configured. Add GEMINI_API_KEY and restart Arcana.")
+    text = request.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
     conversation_id = request.conversation_id
@@ -362,7 +365,8 @@ async def voices() -> dict[str, Any]:
 async def list_tasks() -> list[dict[str, Any]]:
     if store is None:
         return []
-    def read() -> list[dict[str, Any]]:        with store._lock:
+    def read() -> list[dict[str, Any]]:
+        with store._lock:
             rows = store.connection.execute("SELECT id, title, due_at, priority, completed, created_at, recurrence FROM tasks ORDER BY completed ASC, id DESC").fetchall()
         return [{**dict(row), "completed": bool(row["completed"])} for row in rows]
     return await asyncio.to_thread(read)
@@ -399,7 +403,8 @@ async def update_task(task_id: int, request: TaskUpdate) -> dict[str, bool]:
         return {"success": True}
     if "priority" in updates and updates["priority"] not in ("Low", "Normal", "High"):
         raise HTTPException(status_code=400, detail="Invalid task priority.")
-    if "recurrence" in updates and updates["recurrence"] not in ("None", "Daily", "Weekly"):        raise HTTPException(status_code=400, detail="Invalid task recurrence.")
+    if "recurrence" in updates and updates["recurrence"] not in ("None", "Daily", "Weekly"):
+        raise HTTPException(status_code=400, detail="Invalid task recurrence.")
     if "title" in updates:
         updates["title"] = str(updates["title"] or "").strip()[:240]
         if not updates["title"]:
