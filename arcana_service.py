@@ -246,7 +246,8 @@ async def shutdown() -> None:
         store.close()
 
 
-@app.get("/health")async def health() -> dict[str, Any]:
+@app.get("/health")
+async def health() -> dict[str, Any]:
     ready = assistant is not None
     return {
         "ready": ready,
