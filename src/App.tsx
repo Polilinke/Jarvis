@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AudioLines, Bot, Check, ChevronDown, Clock3, Mic, MicOff, MessageCircle,
-  Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X,
+  Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Pencil, BrainCircuit,
   Newspaper, CalendarCheck, LayoutGrid, Monitor, Smartphone, AppWindow, Search
 } from "lucide-react";
 import "./style.css";
@@ -9,7 +9,7 @@ import { Workspace } from "./Workspace";
 
 type Message = { role: "you" | "arcana"; text: string };
 type Conversation = { id: number; title: string; preview?: string; updated_at?: string };
-type Memory = { id: number; text: string };
+type Memory = { id: number; text: string; source?: string; created_at?: string };
 type Settings = {
   accent: string; voice_profile: string; voice_style: string;
   response_style: string; voice_enabled: boolean;
@@ -24,6 +24,7 @@ const TABS = [
   { id: "History", icon: Clock3, label: "History" },
   { id: "Search", icon: Search, label: "Search" },
   { id: "Memory", icon: Bot, label: "Memory" },
+  { id: "AI", icon: BrainCircuit, label: "AI" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Appearance", icon: Palette, label: "Appearance" },
   { id: "News", icon: Newspaper, label: "News" },
@@ -46,11 +47,19 @@ export default function App() {
   const [listening, setListening] = useState(false);
   const [draft, setDraft] = useState("");
   const [historyQuery, setHistoryQuery] = useState("");
+  const [aiModel, setAiModel] = useState("gemini-3.5-flash-lite");
+  const [aiFallbacks, setAiFallbacks] = useState("gemini-2.5-flash");
+  const [aiRoutingMode, setAiRoutingMode] = useState("auto");
+  const [aiConfigStatus, setAiConfigStatus] = useState("");
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [activeTab, setActiveTab] = useState("Chat");
   const [hoveredTab, setHoveredTab] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const messagesEnd = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
+  const wakeRecognitionRef = useRef<any>(null);
+  const wakeArmedRef = useRef(false);
+  const wakeCommandRef = useRef("");
 
   async function loadConversations() {
     try {
@@ -133,8 +142,8 @@ export default function App() {
     messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
 
-  async function send() {
-    const value = draft.trim();
+  async function send(overrideText?: string) {
+    const value = (overrideText ?? draft).trim();
     if (!value || busy || conversationId === null) return;
     setMessages(current => [...current, { role: "you", text: value }]);
     setDraft("");
@@ -203,6 +212,74 @@ export default function App() {
     catch { setListening(false); void listenOffline(); }
   }
 
+  function toggleWakeWord() {
+    if (wakeWordEnabled) {
+      wakeRecognitionRef.current?.stop?.();
+      wakeRecognitionRef.current = null;
+      wakeArmedRef.current = false;
+      wakeCommandRef.current = "";
+      setWakeWordEnabled(false);
+      setStatus("Wake word listening stopped");
+      return;
+    }
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setStatus("Wake word requires Windows WebView speech recognition. This device only exposes one-shot microphone input.");
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = settings.voice_profile === "Russian Male" ? "ru-RU" : "en-GB";
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    wakeArmedRef.current = false;
+    wakeCommandRef.current = "";
+    recognition.onstart = () => { setWakeWordEnabled(true); setStatus('Listening for "Arcana"…'); };
+    recognition.onresult = (event: any) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = String(event.results[i][0]?.transcript || "").trim();
+        if (!transcript) continue;
+        if (!wakeArmedRef.current) {
+          const match = transcript.match(/\\barcana\\b[,:]?\\s*(.*)/i);
+          if (!match) continue;
+          wakeArmedRef.current = true;
+          const rest = (match[1] || "").trim();
+          if (rest) {
+            wakeCommandRef.current = rest;
+            setDraft(rest);
+            recognition.stop();
+          } else {
+            setStatus("Wake word detected. Say your request now.");
+          }
+        } else {
+          wakeCommandRef.current = transcript;
+          setDraft(transcript);
+          recognition.stop();
+        }
+      }
+    };
+    recognition.onerror = (event: any) => {
+      setStatus("Wake-word microphone error: " + (event.error || "unknown error"));
+      setWakeWordEnabled(false);
+    };
+    recognition.onend = () => {
+      setWakeWordEnabled(false);
+      const command = wakeCommandRef.current.trim();
+      wakeRecognitionRef.current = null;
+      wakeArmedRef.current = false;
+      wakeCommandRef.current = "";
+      if (command) {
+        setActiveTab("Chat");
+        setStatus("Wake word heard — sending request");
+        window.setTimeout(() => void send(command), 120);
+      } else if (wakeWordEnabled) {
+        setStatus("Wake word listening stopped");
+      }
+    };
+    wakeRecognitionRef.current = recognition;
+    try { recognition.start(); }
+    catch (error) { setWakeWordEnabled(false); setStatus("Could not start wake-word listening: " + String(error)); }
+  }
+
   async function saveSettings(next = settings) {
     try {
       const response = await fetch(`${API}/settings`, {
@@ -221,6 +298,67 @@ export default function App() {
       const response = await fetch(`${API}/memories`);
       if (response.ok) setMemories(await response.json());
     } catch (error) { setStatus(String(error)); }
+  }
+
+  async function renameConversation(item: Conversation) {
+    const title = window.prompt("Rename conversation", item.title || "New chat");
+    if (title === null || !title.trim()) return;
+    try {
+      const response = await fetch(`${API}/conversations/${item.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: title.trim() })
+      });
+      if (!response.ok) throw new Error("Couldn't rename conversation.");
+      await loadConversations();
+    } catch (error) { setStatus(String(error)); }
+  }
+
+  async function editMemory(memory: Memory) {
+    const content = window.prompt("Edit saved memory", memory.text);
+    if (content === null || !content.trim()) return;
+    try {
+      const response = await fetch(`${API}/memories/${memory.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ content: content.trim() })
+      });
+      if (!response.ok) throw new Error("Couldn't update memory.");
+      await refreshMemories();
+    } catch (error) { setStatus(String(error)); }
+  }
+
+  async function deleteMemory(id: number) {
+    if (!window.confirm("Delete this saved memory?")) return;
+    try {
+      const response = await fetch(`${API}/memories/${id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Couldn't delete memory.");
+      await refreshMemories();
+    } catch (error) { setStatus(String(error)); }
+  }
+
+  async function loadAiConfig() {
+    setAiConfigStatus("Loading model settings…");
+    try {
+      const response = await fetch(API + "/ai/models");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "AI settings unavailable");
+      setAiModel(data.selected || "gemini-3.5-flash-lite");
+      setAiFallbacks((data.fallback_models || []).join(", "));
+      setAiRoutingMode(data.routing_mode || "auto");
+      setAiConfigStatus("Connected to " + (data.provider || "AI provider"));
+    } catch (error) { setAiConfigStatus(String(error)); }
+  }
+
+  async function saveAiConfig() {
+    setAiConfigStatus("Saving model settings…");
+    try {
+      const response = await fetch(API + "/ai/model", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: aiModel.trim(), fallback_models: aiFallbacks.split(",").map(v => v.trim()).filter(Boolean), routing_mode: aiRoutingMode })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Could not save AI settings");
+      setAiConfigStatus("Saved. Primary: " + data.selected + "; fallback models: " + data.fallback_models.length);
+    } catch (error) { setAiConfigStatus(String(error)); }
   }
 
   async function deleteConversation(id: number) {
@@ -287,7 +425,7 @@ export default function App() {
                 <button key={tab.id} className={`dock-item ${activeTab === tab.id ? "active" : ""}`}
                   style={{ transform: `translateY(${scale > 1 ? -3 : 0}px) scale(${scale})` }}
                   onMouseEnter={() => setHoveredTab(index)} onFocus={() => setHoveredTab(index)}
-                  onClick={() => { setActiveTab(tab.id); if (tab.id === "Memory") void refreshMemories(); }}
+                  onClick={() => { setActiveTab(tab.id); if (tab.id === "Memory") void refreshMemories(); if (tab.id === "AI") void loadAiConfig(); }}
                   title={tab.label} aria-label={tab.label}>
                   <Icon size={19}/><span>{tab.label}</span>
                 </button>
@@ -355,7 +493,7 @@ export default function App() {
                   <span>{item.preview || "No messages yet"}</span>
                   <small>{item.updated_at || ""}</small>
                 </button>
-                <button className="delete-button" onClick={() => void deleteConversation(item.id)} title="Delete conversation"><Trash2 size={15}/></button>
+                <div className="history-card-actions"><button onClick={() => void renameConversation(item)} title="Rename conversation"><Pencil size={13}/></button><button onClick={() => void deleteConversation(item.id)} title="Delete conversation"><Trash2 size={13}/></button></div>
               </article>
             ))}
             {conversations.length === 0 && <div className="empty-state">No conversations yet. Start a new chat.</div>}
@@ -365,8 +503,19 @@ export default function App() {
         {activeTab === "Memory" && <section className="content-page">
           <div className="page-title"><div><span className="eyebrow">LOCAL KNOWLEDGE</span><h1>Memory</h1><p>Long-term notes saved by Arcana on this device.</p></div><button className="secondary-button" onClick={() => void refreshMemories()}>Refresh</button></div>
           <div className="memory-grid">
-            {memories.map(memory => <article className="memory-card" key={memory.id}><span>MEMORY #{memory.id}</span><p>{memory.text}</p></article>)}
+            {memories.map(memory => <article className="memory-card" key={memory.id}><span>MEMORY #{memory.id} · {memory.source || "saved"}</span><p>{memory.text}</p><div className="memory-actions"><button onClick={() => void editMemory(memory)}>Edit</button><button onClick={() => void deleteMemory(memory.id)}>Delete</button></div></article>)}
             {memories.length === 0 && <div className="empty-state">No saved memories yet.</div>}
+          </div>
+        </section>}
+
+        {activeTab === "AI" && <section className="content-page">
+          <div className="page-title"><div><span className="eyebrow">MODEL CONTROL</span><h1>AI intelligence</h1><p>Choose the Gemini model Arcana uses and configure automatic fallback.</p></div><button className="secondary-button" onClick={() => void loadAiConfig()}>Refresh</button></div>
+          <div className="settings-card ai-config">
+            <label>Primary Gemini model<input value={aiModel} onChange={event => setAiModel(event.target.value)} placeholder="Model ID from Google AI Studio"/></label>
+            <label>Fallback models, in order<input value={aiFallbacks} onChange={event => setAiFallbacks(event.target.value)} placeholder="model-id-1, model-id-2"/></label>
+            <label>Routing mode<select value={aiRoutingMode} onChange={event => setAiRoutingMode(event.target.value)}><option value="auto">Automatic — choose based on request complexity</option><option value="primary">Primary model first, then fallbacks</option></select></label>
+            <div className="inline-actions"><button className="primary-button" onClick={() => void saveAiConfig()}><Check size={15}/> Save AI settings</button></div>
+            <p className="ai-config-note">{aiConfigStatus || "Use model IDs available to your Google AI Studio account. Arcana will try configured fallback models if the selected model fails."} Model availability, quotas and regional access are controlled by Google.</p>
           </div>
         </section>}
 
@@ -401,6 +550,10 @@ export default function App() {
           <div className="settings-card voice-toggle">
             <div><strong>Microphone input</strong><p>Use your microphone to dictate a message. Recognition uses the selected language when supported.</p></div>
             <button className="secondary-button" onClick={startListening} disabled={listening}>{listening ? "Listening…" : "Try microphone"}</button>
+          </div>
+          <div className="settings-card voice-toggle">
+            <div><strong>Wake word: "Arcana"</strong><p>Keep speech recognition listening while this option is enabled. Say "Arcana" followed by your request. Requires WebView speech recognition and an open Arcana window.</p></div>
+            <button className={`switch ${wakeWordEnabled ? "on" : ""}`} onClick={toggleWakeWord} aria-label="Toggle wake word"><span/></button>
           </div>
         </section>}
 
