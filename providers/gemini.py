@@ -59,7 +59,6 @@ Arcana:"""
                 text = (response.text or "").strip()
                 if not text:
                     raise RuntimeError(f"{model} returned an empty response")
-                self.model_name = model
                 return text
             except Exception as exc:
                 last_error = exc
