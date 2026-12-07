@@ -1,6 +1,6 @@
 """Additional local utilities and approved desktop actions for Arcana."""
 from __future__ import annotations
-import ast, datetime as dt, html, operator, os, platform, re, shutil, socket, subprocess, urllib.parse, urllib.request, json
+import ast, asyncio, datetime as dt, html, operator, os, platform, re, shutil, socket, subprocess, urllib.parse, urllib.request, json
 from pathlib import Path
 from typing import Any
 import psutil, time
@@ -123,8 +123,7 @@ def _gpu_metrics() -> dict:
     return dict(result)
 
 
-@router.get("/desktop/vitals")
-async def desktop_vitals():
+def _collect_desktop_vitals():
     try:
         memory = psutil.virtual_memory()
         root = Path.home().anchor or "/"
@@ -170,3 +169,8 @@ async def desktop_vitals():
         }
     except Exception as exc:
         raise HTTPException(500, "System vitals unavailable: " + str(exc))
+
+
+@router.get("/desktop/vitals")
+async def desktop_vitals():
+    return await asyncio.to_thread(_collect_desktop_vitals)
