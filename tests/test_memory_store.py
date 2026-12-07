@@ -20,6 +20,20 @@ class MemoryStoreTests(unittest.TestCase):
             finally:
                 store.close()
 
+    def test_memory_can_be_edited_and_retrieved_by_relevance(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(str(Path(directory) / "jarvis.db"))
+            try:
+                store.remember("I prefer studying biology in the morning", source="user")
+                store.remember("I enjoy playing badminton", source="user")
+                memory = store.search_memories("biology study", limit=1)[0]
+                self.assertIn("biology", memory.content)
+                self.assertTrue(store.update_memory(memory.id, "I prefer neuroscience and biology"))
+                updated = store.search_memories("neuroscience", limit=1)
+                self.assertEqual(updated[0].content, "I prefer neuroscience and biology")
+            finally:
+                store.close()
+
     def test_conversations_keep_separate_histories(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             store = MemoryStore(str(Path(directory) / "jarvis.db"))
