@@ -239,7 +239,7 @@ export default function App() {
         const transcript = String(event.results[i][0]?.transcript || "").trim();
         if (!transcript) continue;
         if (!wakeArmedRef.current) {
-          const match = transcript.match(/\\barcana\\b[,:]?\\s*(.*)/i);
+          const match = transcript.match(/\barcana\b[,:]?\s*(.*)/i);
           if (!match) continue;
           wakeArmedRef.current = true;
           const rest = (match[1] || "").trim();
