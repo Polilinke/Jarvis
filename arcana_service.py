@@ -435,11 +435,14 @@ async def remove_task(task_id: int) -> dict[str, bool]:
     return {"success": True}
 
 
-def _fetch_news(category: str = "Top") -> list[dict[str, str]]:
+def _fetch_news(category: str = "Top", query: str = "", source: str = "") -> list[dict[str, str]]:
     queries = {"India": "India", "World": "world", "Technology": "technology", "Science": "science", "Business": "business", "Health": "health"}
     params = {"hl": "en-IN", "gl": "IN", "ceid": "IN:en"}
-    if category in queries:
-        params["q"] = queries[category]
+    search_term = query.strip() or queries.get(category, "")
+    if source.strip():
+        search_term = (search_term + " " if search_term else "") + "source:" + source.strip()
+    if search_term:
+        params["q"] = search_term
     url = "https://news.google.com/rss?" + urllib.parse.urlencode(params)
     request = urllib.request.Request(url, headers={"User-Agent": "ArcanaDesktop/0.2"})
     with urllib.request.urlopen(request, timeout=12) as response:
@@ -455,11 +458,13 @@ def _fetch_news(category: str = "Top") -> list[dict[str, str]]:
 
 
 @app.get("/news")
-async def news(category: str = "Top") -> dict[str, Any]:
+async def news(category: str = "Top", query: str = "", source: str = "") -> dict[str, Any]:
     if category not in ("Top", "India", "World", "Technology", "Science", "Business", "Health"):
         raise HTTPException(status_code=400, detail="Unsupported news category.")
+    if len(query) > 160 or len(source) > 100:
+        raise HTTPException(status_code=400, detail="News filter is too long.")
     try:
-        return {"items": await asyncio.to_thread(_fetch_news, category), "source": "Google News RSS", "category": category}
+        return {"items": await asyncio.to_thread(_fetch_news, category, query, source), "source": "Google News RSS", "category": category}
     except Exception as exc:
         raise HTTPException(status_code=502, detail="News feed unavailable: " + str(exc)) from exc
 
