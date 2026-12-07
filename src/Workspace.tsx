@@ -39,6 +39,7 @@ export function Workspace({ tab }: { tab: string }) {
   const [seconds, setSeconds] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
   const [wallpaper, setWallpaper] = useState(() => localStorage.getItem("arcana-wallpaper") || "");
+  const [wallpaperPreset, setWallpaperPreset] = useState(() => localStorage.getItem("arcana-wallpaper-preset") || "");
   const [wallpaperDim, setWallpaperDim] = useState(() => Number(localStorage.getItem("arcana-wallpaper-dim") || "72"));
   const [wallpaperBlur, setWallpaperBlur] = useState(() => Number(localStorage.getItem("arcana-wallpaper-blur") || "0"));
 
@@ -148,17 +149,20 @@ export function Workspace({ tab }: { tab: string }) {
     reader.onload = () => {
       const value = String(reader.result || "");
       localStorage.setItem("arcana-wallpaper", value);
+      localStorage.removeItem("arcana-wallpaper-preset");
+      setWallpaperPreset("");
       setWallpaper(value);
       document.documentElement.style.setProperty("--arcana-wallpaper", `url("${value}")`);
     };
     reader.readAsDataURL(file);
   }
   useEffect(() => {
-    if (wallpaper) document.documentElement.style.setProperty("--arcana-wallpaper", `url("${wallpaper}")`);
+    if (wallpaperPreset) document.documentElement.style.setProperty("--arcana-wallpaper", wallpaperPreset);
+    else if (wallpaper) document.documentElement.style.setProperty("--arcana-wallpaper", `url("${wallpaper}")`);
     else document.documentElement.style.removeProperty("--arcana-wallpaper");
     document.documentElement.style.setProperty("--wallpaper-dim", String(wallpaperDim / 100));
     document.documentElement.style.setProperty("--wallpaper-blur", wallpaperBlur + "px");
-  }, [wallpaper, wallpaperDim, wallpaperBlur]);
+  }, [wallpaper, wallpaperPreset, wallpaperDim, wallpaperBlur]);
 
   if (tab === "Search") return <section className="content-page">
     <PageHeader eyebrow="THE OPEN WEB" title="Web search" subtitle="Search the web and open results in your browser."/>
@@ -217,9 +221,10 @@ export function Workspace({ tab }: { tab: string }) {
   if (tab === "Appearance") return <section className="content-page">
     <PageHeader eyebrow="MAKE IT YOURS" title="Custom appearance" subtitle="Choose a wallpaper and tune how strongly it shows through."/>
     <div className="settings-card wallpaper-card"><div><strong>Desktop background</strong><p>Images stay on this device. JPG, PNG or WebP, up to 8 MB.</p></div><label className="primary-button wallpaper-upload">Choose image<input type="file" accept="image/*" onChange={e => saveWallpaper(e.target.files?.[0])}/></label></div>
+    <div className="settings-card wallpaper-card"><div><strong>Built-in backgrounds</strong><p>Choose a subtle Arcana gradient, or upload your own image above.</p></div><div className="inline-actions"><button className="secondary-button" onClick={() => { const p = "linear-gradient(135deg,#111827 0%,#312e81 55%,#0f172a 100%)"; localStorage.setItem("arcana-wallpaper-preset",p); localStorage.removeItem("arcana-wallpaper"); setWallpaper(""); setWallpaperPreset(p); }}>Midnight</button><button className="secondary-button" onClick={() => { const p = "radial-gradient(ellipse at 20% 20%,#164e63 0%,#0f172a 55%,#09090f 100%)"; localStorage.setItem("arcana-wallpaper-preset",p); localStorage.removeItem("arcana-wallpaper"); setWallpaper(""); setWallpaperPreset(p); }}>Deep ocean</button><button className="secondary-button" onClick={() => { const p = "linear-gradient(135deg,#27272a 0%,#581c87 48%,#111827 100%)"; localStorage.setItem("arcana-wallpaper-preset",p); localStorage.removeItem("arcana-wallpaper"); setWallpaper(""); setWallpaperPreset(p); }}>Amethyst</button></div></div>
     <div className="settings-card wallpaper-card"><div><strong>Background dimming</strong><p>Adjust readability over your wallpaper.</p></div><label className="wallpaper-slider"><span>{wallpaperDim}%</span><input type="range" min="25" max="95" value={wallpaperDim} onChange={e => { setWallpaperDim(Number(e.target.value)); localStorage.setItem("arcana-wallpaper-dim", e.target.value); }}/></label></div>
     <div className="settings-card wallpaper-card"><div><strong>Background blur</strong><p>Soften the wallpaper without blurring the Arcana interface.</p></div><label className="wallpaper-slider"><span>{wallpaperBlur}px</span><input type="range" min="0" max="18" value={wallpaperBlur} onChange={e => { setWallpaperBlur(Number(e.target.value)); localStorage.setItem("arcana-wallpaper-blur", e.target.value); }}/></label></div>
-    {wallpaper && <div className="settings-card wallpaper-preview" style={{backgroundImage:`linear-gradient(#09090dcc,#09090dcc),url("${wallpaper}")`}}>Custom wallpaper is active<button className="secondary-button" onClick={() => { localStorage.removeItem("arcana-wallpaper"); setWallpaper(""); }}>Remove wallpaper</button></div>}
+    {wallpaper && <div className="settings-card wallpaper-preview" style={{backgroundImage:`linear-gradient(#09090dcc,#09090dcc),url("${wallpaper}")`}}>Custom wallpaper is active<button className="secondary-button" onClick={() => { localStorage.removeItem("arcana-wallpaper"); localStorage.removeItem("arcana-wallpaper-preset"); setWallpaper(""); setWallpaperPreset(""); }}>Remove wallpaper</button></div>}
   </section>;
 
   return null;
