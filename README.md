@@ -100,3 +100,16 @@ The current desktop branch includes persistent tasks with one-time, daily and we
 The Desktop page reports CPU, memory, disk, battery, network totals, process count, boot time and CPU core/thread counts. Its quick-launch buttons are restricted to Calculator, Notepad, Paint, Explorer and Windows Settings; Arcana does not accept arbitrary shell commands from the UI. The Appearance page supports a local wallpaper, dimming and blur controls. Conversation history has a title/preview search field. The existing Memory page exposes locally saved assistant memories, and the Voice page retains the installed Windows speech profiles and spoken replies.
 
 The Integrations page currently provides safe web shortcuts; Gmail, Calendar, Drive, Docs, Tasks and Instagram OAuth/API access is not connected yet. The Search page uses DuckDuckGo's HTML results endpoint; availability and result formatting depend on that service. The Remote page is a secure-access placeholder: remote screen viewing/control and native screen capture are deliberately not exposed until authenticated device pairing, encrypted transport, explicit session consent and a tested capture/control implementation are available. Desktop status currently reports system metrics only and does not record or capture the screen.
+
+
+## Arcana intelligence and hardware monitoring
+
+The desktop branch now includes source-grounded AI web search and news briefings. Search results retain their original publisher links; generated summaries are constrained to the retrieved titles and snippets and link back to the cited sources. Open the original reporting for full context because result snippets are not full articles.
+
+The AI page lets you choose a Gemini model, configure an ordered fallback list, and enable automatic routing that tries configured fallback models first for longer or research-heavy prompts. Model IDs must be available to your Google AI Studio account; quotas, regional availability and billing are controlled by Google. No provider key is stored in the repository.
+
+Saved memories can be edited or deleted in the Memory page. Retrieval ranks matching saved facts by phrase, token and partial-word overlap. Conversation history supports renaming and deletion.
+
+The Voice page includes an optional "Arcana" wake-word listener. It uses continuous WebView speech recognition while the app is open and the user has explicitly enabled it. Support depends on the installed WebView speech-recognition service; the offline Vosk fallback remains one-shot and does not provide an always-on wake-word engine.
+
+The Desktop page refreshes CPU, RAM, battery, storage volumes, network totals and process count every five seconds. GPU name/utilization is read from Windows GPU performance counters where available, with an NVIDIA nvidia-smi fallback. Integrated GPU counters and GPU memory values are driver-dependent; unavailable values are shown as unavailable rather than estimated. Hardware polling runs off the API event loop.
