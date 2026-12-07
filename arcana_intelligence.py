@@ -1,6 +1,7 @@
 """AI-assisted search and source-grounded summaries for Arcana."""
 from __future__ import annotations
 
+import html
 import json
 import re
 import urllib.parse
@@ -135,16 +136,18 @@ async def ai_search(q: str) -> dict[str, Any]:
         clean = lambda value: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", value)).strip()
         items = []
         for index, (link, title) in enumerate(links[:10]):
-            actual = urllib.parse.unquote(link)
+            actual = html.unescape(urllib.parse.unquote(link))
+            if actual.startswith("//"):
+                actual = "https:" + actual
             redirect = re.search(r"uddg=([^&]+)", actual)
             if redirect:
                 actual = urllib.parse.unquote(redirect.group(1))
             if not actual.startswith(("https://", "http://")):
                 continue
             items.append({
-                "title": clean(title),
+                "title": html.unescape(clean(title)),
                 "link": actual,
-                "snippet": clean(snippets[index]) if index < len(snippets) else "",
+                "snippet": html.unescape(clean(snippets[index])) if index < len(snippets) else "",
                 "source": urllib.parse.urlparse(actual).netloc
             })
         if not items:
