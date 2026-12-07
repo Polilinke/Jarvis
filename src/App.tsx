@@ -135,7 +135,7 @@ export default function App() {
       if (!cancelled) setStatus("Arcana service couldn't start. Check the service log.");
     }
     void connect();
-    return () => { cancelled = true; recognitionRef.current?.stop?.(); };
+    return () => { cancelled = true; recognitionRef.current?.stop?.(); wakeRecognitionRef.current?.stop?.(); };
   }, []);
 
   useEffect(() => {
