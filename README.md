@@ -108,7 +108,7 @@ The desktop branch now includes source-grounded AI web search and news briefings
 
 The AI page lets you choose a Gemini model, configure an ordered fallback list, and enable automatic routing that tries configured fallback models first for longer or research-heavy prompts. Model IDs must be available to your Google AI Studio account; quotas, regional availability and billing are controlled by Google. No provider key is stored in the repository.
 
-Saved memories can be edited or deleted in the Memory page. Retrieval ranks matching saved facts by phrase, token and partial-word overlap. Conversation history supports renaming and deletion.
+Saved memories can be edited or deleted in the Memory page. Retrieval ranks matching saved facts by phrase, token and partial-word overlap. Conversation history supports renaming, deletion, searching and moving conversations into named folders.
 
 The Voice page includes an optional "Arcana" wake-word listener. It uses continuous WebView speech recognition while the app is open and the user has explicitly enabled it. Support depends on the installed WebView speech-recognition service; the offline Vosk fallback remains one-shot and does not provide an always-on wake-word engine.
 
