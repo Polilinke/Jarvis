@@ -2,7 +2,7 @@
 from __future__ import annotations
 import ast, datetime as dt, html, operator, os, platform, re, shutil, socket, subprocess, urllib.parse, urllib.request, json
 from pathlib import Path
-import psutil
+import psutil, time
 from fastapi import APIRouter, HTTPException
 
 router = APIRouter()
@@ -69,12 +69,103 @@ async def launch_app(payload: dict):
         return {"success":True,"app":name}
     except Exception as exc: raise HTTPException(500,"Could not launch app: "+str(exc))
 
+_gpu_cache: dict[str, Any] = {"at": 0.0, "value": {"gpu_name": None, "gpu_percent": None, "gpu_memory_used_mb": None, "gpu_memory_total_mb": None, "gpus": []}}
+
+def _gpu_metrics() -> dict:
+    now = time.monotonic()
+    if now - float(_gpu_cache["at"]) < 4:
+        return dict(_gpu_cache["value"])
+    result = {"gpu_name": None, "gpu_percent": None, "gpu_memory_used_mb": None, "gpu_memory_total_mb": None, "gpus": []}
+    if os.name == "nt":
+        script = (
+            "$names=@(Get-CimInstance Win32_VideoController | ForEach-Object {$_.Name}); "
+            "$u=$null; try {$s=Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction Stop; "
+            "$v=@($s.CounterSamples | Where-Object {$_.InstanceName -match 'engtype_3D'} | "
+            "ForEach-Object {$_.CookedValue}); if($v.Count -gt 0){$u=[math]::Round(($v | Measure-Object -Maximum).Maximum,1)}} catch {}; "
+            "[pscustomobject]@{names=$names;util=$u} | ConvertTo-Json -Compress"
+        )
+        try:
+            completed = subprocess.run(
+                ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=3, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if completed.returncode == 0 and completed.stdout.strip():
+                data = json.loads(completed.stdout)
+                names = data.get("names") or []
+                if isinstance(names, str): names = [names]
+                result["gpus"] = [{"name": str(name)} for name in names if name]
+                result["gpu_name"] = ", ".join(str(name) for name in names if name) or None
+                if data.get("util") is not None:
+                    result["gpu_percent"] = round(float(data["util"]), 1)
+        except Exception:
+            pass
+        if not result["gpu_name"]:
+            try:
+                completed = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, timeout=2,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                if completed.returncode == 0 and completed.stdout.strip():
+                    first = completed.stdout.strip().splitlines()[0].split(",")
+                    result.update({
+                        "gpu_name": first[0].strip(),
+                        "gpu_percent": float(first[1].strip()),
+                        "gpu_memory_used_mb": float(first[2].strip()),
+                        "gpu_memory_total_mb": float(first[3].strip()),
+                    })
+                    result["gpus"] = [{"name": result["gpu_name"]}]
+            except Exception:
+                pass
+    _gpu_cache.update(at=now, value=result)
+    return dict(result)
+
+
 @router.get("/desktop/vitals")
 async def desktop_vitals():
     try:
-        memory=psutil.virtual_memory()
-        disk=shutil.disk_usage(Path.home().anchor or "/")
-        battery=psutil.sensors_battery() if hasattr(psutil,"sensors_battery") else None
-        net=psutil.net_io_counters()
-        return {"platform":platform.platform(),"hostname":socket.gethostname(),"cpu_percent":psutil.cpu_percent(interval=.15),"cpu_cores":psutil.cpu_count(logical=False),"cpu_threads":psutil.cpu_count(logical=True),"memory_percent":round(memory.percent,1),"memory_used_gb":round(memory.used/1024**3,2),"memory_total_gb":round(memory.total/1024**3,2),"disk_free_gb":round(disk.free/1024**3,1),"disk_total_gb":round(disk.total/1024**3,1),"process_count":len(psutil.pids()),"boot_time":dt.datetime.fromtimestamp(psutil.boot_time()).astimezone().isoformat(timespec="minutes"),"battery_percent":round(battery.percent,1) if battery else None,"battery_plugged":battery.power_plugged if battery else None,"network_sent_mb":round(net.bytes_sent/1024**2,1),"network_received_mb":round(net.bytes_recv/1024**2,1)}
-    except Exception as exc: raise HTTPException(500,"System vitals unavailable: "+str(exc))
+        memory = psutil.virtual_memory()
+        root = Path.home().anchor or "/"
+        disk = shutil.disk_usage(root)
+        battery = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+        net = psutil.net_io_counters()
+        volumes = []
+        for partition in psutil.disk_partitions(all=False):
+            try:
+                usage = psutil.disk_usage(partition.mountpoint)
+                volumes.append({
+                    "device": partition.device,
+                    "mountpoint": partition.mountpoint,
+                    "filesystem": partition.fstype,
+                    "used_gb": round(usage.used / 1024**3, 1),
+                    "free_gb": round(usage.free / 1024**3, 1),
+                    "total_gb": round(usage.total / 1024**3, 1),
+                    "percent": round(usage.percent, 1),
+                })
+            except (PermissionError, OSError):
+                continue
+        return {
+            "platform": platform.platform(),
+            "hostname": socket.gethostname(),
+            "cpu_percent": psutil.cpu_percent(interval=0.15),
+            "cpu_cores": psutil.cpu_count(logical=False),
+            "cpu_threads": psutil.cpu_count(logical=True),
+            "cpu_frequency_mhz": round(psutil.cpu_freq().current, 0) if psutil.cpu_freq() else None,
+            "memory_percent": round(memory.percent, 1),
+            "memory_used_gb": round(memory.used / 1024**3, 2),
+            "memory_total_gb": round(memory.total / 1024**3, 2),
+            "disk_free_gb": round(disk.free / 1024**3, 1),
+            "disk_total_gb": round(disk.total / 1024**3, 1),
+            "disk_volumes": volumes,
+            "process_count": len(psutil.pids()),
+            "boot_time": dt.datetime.fromtimestamp(psutil.boot_time()).astimezone().isoformat(timespec="minutes"),
+            "battery_percent": round(battery.percent, 1) if battery else None,
+            "battery_plugged": battery.power_plugged if battery else None,
+            "battery_seconds_left": battery.secsleft if battery and battery.secsleft >= 0 else None,
+            "network_sent_mb": round(net.bytes_sent / 1024**2, 1),
+            "network_received_mb": round(net.bytes_recv / 1024**2, 1),
+            **_gpu_metrics(),
+        }
+    except Exception as exc:
+        raise HTTPException(500, "System vitals unavailable: " + str(exc))
