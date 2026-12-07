@@ -31,6 +31,8 @@ fn main() {
                 app_data_env_file
             };
             let env_file = env_file.to_string_lossy().into_owned();
+            eprintln!("Arcana launcher: environment file path: {}", env_file);
+            eprintln!("Arcana launcher: environment file exists: {}", std::path::Path::new(&env_file).is_file());
 
             let (mut events, child) = app
                 .shell()
