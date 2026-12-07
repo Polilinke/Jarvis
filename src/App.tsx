@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AudioLines, Bot, Check, ChevronDown, Clock3, Mic, MicOff, MessageCircle,
-  Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Pencil, BrainCircuit,
+  Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Pencil, BrainCircuit, Folder,
   Newspaper, CalendarCheck, LayoutGrid, Monitor, Smartphone, AppWindow, Search
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
 
 type Message = { role: "you" | "arcana"; text: string };
-type Conversation = { id: number; title: string; preview?: string; updated_at?: string };
+type Conversation = { id: number; title: string; folder?: string; preview?: string; updated_at?: string };
 type Memory = { id: number; text: string; source?: string; created_at?: string };
 type Settings = {
   accent: string; voice_profile: string; voice_style: string;
@@ -325,6 +325,19 @@ export default function App() {
     } catch (error) { setStatus(String(error)); }
   }
 
+  async function moveConversation(item: Conversation) {
+    const folder = window.prompt("Move conversation to folder", item.folder || "General");
+    if (folder === null || !folder.trim()) return;
+    try {
+      const response = await fetch(`${API}/conversations/${item.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ folder: folder.trim() })
+      });
+      if (!response.ok) throw new Error("Couldn't move conversation.");
+      await loadConversations();
+    } catch (error) { setStatus(String(error)); }
+  }
+
   async function editMemory(memory: Memory) {
     const content = window.prompt("Edit saved memory", memory.text);
     if (content === null || !content.trim()) return;
@@ -498,14 +511,14 @@ export default function App() {
           <div className="page-title"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Conversation history</h1><p>Pick up where you left off.</p></div><button className="primary-button" onClick={createConversation}><Plus size={16}/> New chat</button></div>
           <input className="history-search" value={historyQuery} onChange={e => setHistoryQuery(e.target.value)} placeholder="Search conversations by title or preview…"/>
           <div className="conversation-grid">
-            {conversations.filter(item => (item.title + " " + (item.preview || "")).toLowerCase().includes(historyQuery.toLowerCase())).map(item => (
+            {conversations.filter(item => (item.title + " " + (item.preview || "") + " " + (item.folder || "")).toLowerCase().includes(historyQuery.toLowerCase())).map(item => (
               <article className="conversation-card" key={item.id}>
                 <button className="conversation-open" onClick={() => void loadConversation(item.id)}>
                   <MessageCircle size={17}/><strong>{item.title || "New chat"}</strong>
                   <span>{item.preview || "No messages yet"}</span>
-                  <small>{item.updated_at || ""}</small>
+                  <small>{item.folder || "General"} · {item.updated_at || ""}</small>
                 </button>
-                <div className="history-card-actions"><button onClick={() => void renameConversation(item)} title="Rename conversation"><Pencil size={13}/></button><button onClick={() => void deleteConversation(item.id)} title="Delete conversation"><Trash2 size={13}/></button></div>
+                <div className="history-card-actions"><button onClick={() => void renameConversation(item)} title="Rename conversation"><Pencil size={13}/></button><button onClick={() => void moveConversation(item)} title="Move to folder"><Folder size={13}/></button><button onClick={() => void deleteConversation(item.id)} title="Delete conversation"><Trash2 size={13}/></button></div>
               </article>
             ))}
             {conversations.length === 0 && <div className="empty-state">No conversations yet. Start a new chat.</div>}
