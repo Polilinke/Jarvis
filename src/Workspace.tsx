@@ -74,6 +74,10 @@ export function Workspace({ tab }: { tab: string }) {
     try { const r = await fetch(`${API}/desktop/vitals`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "Desktop status unavailable"); setDesktop(data); }
     catch (e) { setDesktopError(String(e)); }
   }
+  async function launchApp(app: string) {
+    try { const r = await fetch(API + "/automation/launch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ app }) }); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "Could not launch app"); }
+    catch (e) { setDesktopError(String(e)); }
+  }
 
   useEffect(() => {
     if (tab !== "Tasks") return;
@@ -118,6 +122,12 @@ export function Workspace({ tab }: { tab: string }) {
     };
     return Number.isFinite(value) ? String(Number(factors[unitType](value).toFixed(4))) : "Enter a valid number";
   }
+  useEffect(() => {
+    if (tab === "Desktop") {
+      const id = window.setInterval(() => void loadDesktop(), 5000);
+      return () => window.clearInterval(id);
+    }
+  }, [tab]);
   useEffect(() => {
     if (tab === "Tasks") void loadTasks();
     if (tab === "News") void loadNews(newsCategory);
@@ -194,7 +204,8 @@ export function Workspace({ tab }: { tab: string }) {
     {desktopError && <div className="workspace-warning">{desktopError}</div>}
     {desktop && <><div className="desktop-summary"><div className="settings-card"><Monitor/><span>Computer</span><strong>{desktop.hostname}</strong><small>{desktop.platform}</small></div><div className="settings-card"><Cpu/><span>CPU usage</span><strong>{desktop.cpu_percent == null ? "Unavailable" : `${desktop.cpu_percent}%`}</strong></div><div className="settings-card"><MemoryStick/><span>Memory</span><strong>{desktop.memory_percent == null ? "Unavailable" : `${desktop.memory_percent}%`}</strong><small>{desktop.memory_used_gb == null ? "" : `${desktop.memory_used_gb} / ${desktop.memory_total_gb} GB`}</small></div><div className="settings-card"><HardDrive/><span>Disk free</span><strong>{desktop.disk_free_gb} GB</strong><small>of {desktop.disk_total_gb} GB</small></div><div className="settings-card"><Monitor/><span>Processes</span><strong>{desktop.process_count ?? "—"}</strong><small>{desktop.cpu_cores ?? "—"} cores / {desktop.cpu_threads ?? "—"} threads</small></div><div className="settings-card"><Clock3/><span>Battery</span><strong>{desktop.battery_percent == null ? "Unavailable" : desktop.battery_percent + "%"}</strong><small>{desktop.battery_plugged ? "Plugged in" : "On battery"}</small></div><div className="settings-card"><Globe2/><span>Network sent / received</span><strong>{desktop.network_sent_mb ?? "—"} MB</strong><small>{desktop.network_received_mb ?? "—"} MB</small></div></div></>}
     <div className="settings-card remote-status"><ShieldCheck size={23}/><div><strong>{tab === "Desktop" ? "Local monitoring is active" : "Remote pairing is not configured"}</strong><p>{tab === "Desktop" ? "This page reads basic system metrics from the local Arcana service. It does not capture your screen." : "Remote viewing and control require an authenticated pairing flow, encrypted transport, and explicit session approval. No remote port is exposed by this build."}</p></div></div>
-    <p className="workspace-note">Screen capture and remote keyboard/mouse control are intentionally not enabled until the consent and secure-pairing components are implemented and tested.</p>
+    {tab === "Desktop" && <div className="settings-card utility-card"><h2>Quick launch</h2><p>Only these approved local apps can be opened by Arcana.</p><div className="inline-actions">{["calculator","notepad","paint","explorer","settings"].map(app => <button className="secondary-button" key={app} onClick={() => void launchApp(app)}>{app[0].toUpperCase()+app.slice(1)}</button>)}</div></div>}
+    <p className="workspace-note">System metrics refresh every five seconds while this page is open. App launching is restricted to the approved list. Screen capture and remote keyboard/mouse control remain disabled until secure pairing and session consent are implemented.</p>
   </section>;
 
   if (tab === "Integrations") return <section className="content-page">
