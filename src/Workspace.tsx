@@ -25,6 +25,11 @@ export function Workspace({ tab }: { tab: string }) {
   const [calcExpression, setCalcExpression] = useState("");
   const [calcResult, setCalcResult] = useState("");
   const [worldZone, setWorldZone] = useState("Asia/Kolkata");
+  const [webQuery, setWebQuery] = useState("");
+  const [webResults, setWebResults] = useState<any[]>([]);
+  const [webError, setWebError] = useState("");
+  const [unitValue, setUnitValue] = useState("1");
+  const [unitType, setUnitType] = useState("km-mi");
   const [news, setNews] = useState<NewsItem[]>([]);
   const [newsBusy, setNewsBusy] = useState(false);
   const [newsCategory, setNewsCategory] = useState("Top");
@@ -97,6 +102,21 @@ export function Workspace({ tab }: { tab: string }) {
     try { const r = await fetch(API + "/calculate?expression=" + encodeURIComponent(calcExpression)); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "Calculation failed"); setCalcResult(String(data.result)); }
     catch (e) { setCalcResult(String(e)); }
   }
+  async function searchWeb() {
+    setWebError("");
+    try { const r = await fetch(API + "/search?q=" + encodeURIComponent(webQuery)); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "Search failed"); setWebResults(data.results || []); }
+    catch (e) { setWebError(String(e)); }
+  }
+  function convertUnit() {
+    const value = Number(unitValue);
+    const factors: Record<string, (n:number)=>number> = {
+      "km-mi": n=>n*0.621371, "mi-km": n=>n/0.621371,
+      "kg-lb": n=>n*2.20462, "lb-kg": n=>n/2.20462,
+      "cm-in": n=>n/2.54, "in-cm": n=>n*2.54,
+      "c-f": n=>(n*9/5)+32, "f-c": n=>(n-32)*5/9
+    };
+    return Number.isFinite(value) ? String(Number(factors[unitType](value).toFixed(4))) : "Enter a valid number";
+  }
   useEffect(() => {
     if (tab === "Tasks") void loadTasks();
     if (tab === "News") void loadNews(newsCategory);
@@ -128,6 +148,13 @@ export function Workspace({ tab }: { tab: string }) {
     document.documentElement.style.setProperty("--wallpaper-dim", String(wallpaperDim / 100));
   }, [wallpaper, wallpaperDim]);
 
+  if (tab === "Search") return <section className="content-page">
+    <PageHeader eyebrow="THE OPEN WEB" title="Web search" subtitle="Search the web and open results in your browser."/>
+    <div className="settings-card task-create"><div className="task-create-row"><input value={webQuery} onChange={e => setWebQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void searchWeb(); }} placeholder="Search anything…"/><button className="primary-button" onClick={() => void searchWeb()}>Search web</button></div></div>
+    {webError && <div className="workspace-warning">{webError}</div>}
+    <div className="news-grid">{webResults.map((item,i)=><article className="news-card" key={item.link || i}><h2>{item.title}</h2><p>{item.snippet}</p><a href={item.link} target="_blank" rel="noreferrer">Open result <ExternalLink size={13}/></a></article>)}</div>
+  </section>;
+
   if (tab === "Tasks") return <section className="content-page">
     <PageHeader eyebrow="YOUR DAY, ORGANISED" title="Tasks & reminders" subtitle="Create tasks and keep track of what needs doing." action={<div className="inline-actions"><button className="secondary-button" onClick={() => void enableNotifications()}>Enable reminders</button><button className="secondary-button" onClick={() => void loadTasks()}><RefreshCw size={15}/> Refresh</button></div>}/>
     <div className="settings-card task-create">
@@ -151,6 +178,7 @@ export function Workspace({ tab }: { tab: string }) {
     <PageHeader eyebrow="QUICK TOOLS" title="Utilities" subtitle="Small tools that are always within reach."/>
     <div className="utility-grid">
       <article className="settings-card utility-card"><Globe2 size={22}/><h2>Weather</h2><div className="task-create-row"><input value={weatherCity} onChange={e => setWeatherCity(e.target.value)} placeholder="City"/><button className="secondary-button" onClick={() => void loadWeather()}>Check</button></div>{weatherError && <p>{weatherError}</p>}{weather && <><strong className="timer-display">{weather.current.temperature_2m}°C</strong><p>{weather.city}, {weather.country} · Feels like {weather.current.apparent_temperature}°C · Humidity {weather.current.relative_humidity_2m}% · Wind {weather.current.wind_speed_10m} km/h</p></>}</article>
+      <article className="settings-card utility-card"><h2>Unit converter</h2><input value={unitValue} onChange={e => setUnitValue(e.target.value)} placeholder="Value"/><select value={unitType} onChange={e => setUnitType(e.target.value)}><option value="km-mi">Kilometres → Miles</option><option value="mi-km">Miles → Kilometres</option><option value="kg-lb">Kilograms → Pounds</option><option value="lb-kg">Pounds → Kilograms</option><option value="cm-in">Centimetres → Inches</option><option value="in-cm">Inches → Centimetres</option><option value="c-f">Celsius → Fahrenheit</option><option value="f-c">Fahrenheit → Celsius</option></select><strong className="timer-display">{convertUnit()}</strong></article>
       <article className="settings-card utility-card"><h2>Calculator</h2><input value={calcExpression} onChange={e => setCalcExpression(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void calculate(); }} placeholder="e.g. (125 * 4) / 5"/><button className="primary-button" onClick={() => void calculate()}>Calculate</button>{calcResult && <strong className="timer-display">{calcResult}</strong>}</article>
       <article className="settings-card utility-card"><Timer size={22}/><h2>Stopwatch</h2><strong className="timer-display">{String(Math.floor(seconds / 3600)).padStart(2,"0")}:{String(Math.floor(seconds / 60) % 60).padStart(2,"0")}:{String(seconds % 60).padStart(2,"0")}</strong><div className="inline-actions"><button className="primary-button" onClick={() => setTimerRunning(v => !v)}>{timerRunning ? "Pause" : "Start"}</button><button className="secondary-button" onClick={() => { setTimerRunning(false); setSeconds(0); }}>Reset</button></div></article>
       <article className="settings-card utility-card"><Clock3 size={22}/><h2>World clock</h2><strong className="timer-display">{new Intl.DateTimeFormat(undefined,{timeZone:worldZone,hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(new Date())}</strong><select value={worldZone} onChange={e => setWorldZone(e.target.value)}><option value="Asia/Kolkata">Bengaluru / Mumbai</option><option value="Europe/London">London</option><option value="America/New_York">New York</option><option value="America/Los_Angeles">Los Angeles</option><option value="Asia/Tokyo">Tokyo</option><option value="Asia/Singapore">Singapore</option><option value="Australia/Sydney">Sydney</option></select></article>
