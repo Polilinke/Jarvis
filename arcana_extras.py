@@ -130,6 +130,7 @@ def _collect_desktop_vitals():
         disk = shutil.disk_usage(root)
         battery = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
         net = psutil.net_io_counters()
+        disk_io = psutil.disk_io_counters()
         volumes = []
         for partition in psutil.disk_partitions(all=False):
             try:
@@ -166,8 +167,8 @@ def _collect_desktop_vitals():
             "battery_seconds_left": battery.secsleft if battery and battery.secsleft >= 0 else None,
             "network_sent_mb": round(net.bytes_sent / 1024**2, 1),
             "network_received_mb": round(net.bytes_recv / 1024**2, 1),
-            "disk_read_mb": round((psutil.disk_io_counters().read_bytes if psutil.disk_io_counters() else 0) / 1024**2, 1),
-            "disk_write_mb": round((psutil.disk_io_counters().write_bytes if psutil.disk_io_counters() else 0) / 1024**2, 1),
+            "disk_read_mb": round((disk_io.read_bytes if disk_io else 0) / 1024**2, 1),
+            "disk_write_mb": round((disk_io.write_bytes if disk_io else 0) / 1024**2, 1),
             "sampled_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
             **_gpu_metrics(),
         }
