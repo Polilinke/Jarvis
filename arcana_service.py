@@ -517,7 +517,8 @@ async def get_settings() -> dict[str, Any]:
 @app.post("/settings")
 async def update_settings(request: SettingsRequest) -> dict[str, Any]:
     global settings
-    updates = request.model_dump(exclude_none=True)    accent = updates.get("accent")
+    updates = request.model_dump(exclude_none=True)
+    accent = updates.get("accent")
     if accent is not None and (
         not isinstance(accent, str) or len(accent) not in (7, 9)
         or not accent.startswith("#")
