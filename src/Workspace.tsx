@@ -4,7 +4,7 @@ import { CalendarClock, CheckCircle2, Clock3, ExternalLink, Globe2, HardDrive, M
 const API = "http://127.0.0.1:8765";
 type Task = { id: number; title: string; due_at: string | null; priority: string; completed: boolean; created_at: string; recurrence?: string };
 type NewsItem = { title: string; source: string; link: string; published: string; summary: string };
-type DesktopStatus = { platform: string; hostname: string; cpu_percent: number | null; memory_percent: number | null; memory_used_gb: number | null; memory_total_gb: number | null; disk_free_gb: number; disk_total_gb: number; process_count?: number; cpu_cores?: number; cpu_threads?: number; battery_percent?: number | null; battery_plugged?: boolean | null; network_sent_mb?: number; network_received_mb?: number; boot_time?: string };
+type DesktopStatus = { platform: string; hostname: string; cpu_percent: number | null; memory_percent: number | null; memory_used_gb: number | null; memory_total_gb: number | null; disk_free_gb: number; disk_total_gb: number; process_count?: number; cpu_cores?: number; cpu_threads?: number; battery_percent?: number | null; battery_plugged?: boolean | null; network_sent_mb?: number; network_received_mb?: number; boot_time?: string; gpu_name?: string | null; gpu_percent?: number | null; gpu_memory_used_mb?: number | null; gpu_memory_total_mb?: number | null; gpus?: {name:string}[]; disk_volumes?: {device:string;mountpoint:string;filesystem:string;used_gb:number;free_gb:number;total_gb:number;percent:number}[]; cpu_frequency_mhz?: number | null; battery_seconds_left?: number | null };
 
 function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: ReactNode }) {
   return <div className="page-title"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>;
@@ -31,6 +31,10 @@ export function Workspace({ tab }: { tab: string }) {
   const [unitValue, setUnitValue] = useState("1");
   const [unitType, setUnitType] = useState("km-mi");
   const [news, setNews] = useState<NewsItem[]>([]);
+  const [newsBriefing, setNewsBriefing] = useState("");
+  const [newsBriefingError, setNewsBriefingError] = useState("");
+  const [aiSearchSummary, setAiSearchSummary] = useState("");
+  const [aiSearchSources, setAiSearchSources] = useState<any[]>([]);
   const [newsBusy, setNewsBusy] = useState(false);
   const [newsCategory, setNewsCategory] = useState("Top");
   const [newsError, setNewsError] = useState("");
@@ -66,7 +70,16 @@ export function Workspace({ tab }: { tab: string }) {
   }
   async function loadNews(category = newsCategory, query = newsQuery, source = newsSource) {
     setNewsBusy(true); setNewsError("");
-    try { const r = await fetch(`${API}/news?category=${encodeURIComponent(category)}&query=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "News unavailable"); setNews(data.items || []); }
+    try { const r = await fetch(`${API}/news?category=${encodeURIComponent(category)}&query=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}`); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "News unavailable"); setNews(data.items || []);
+      setNewsBriefing(""); setNewsBriefingError("");
+      if ((data.items || []).length) {
+        try {
+          const summaryResponse = await fetch(API + "/ai/summarize", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "news", items: data.items.slice(0, 8).map((item: NewsItem) => ({ title: item.title, link: item.link, source: item.source, snippet: item.summary })) }) });
+          const summaryData = await summaryResponse.json();
+          if (summaryResponse.ok) setNewsBriefing(summaryData.summary || "");
+          else setNewsBriefingError(summaryData.detail || "AI briefing unavailable");
+        } catch { setNewsBriefingError("AI briefing unavailable; headlines are still shown."); }
+      } }
     catch (e) { setNewsError(String(e)); }
     finally { setNewsBusy(false); }
   }
@@ -109,9 +122,22 @@ export function Workspace({ tab }: { tab: string }) {
     catch (e) { setCalcResult(String(e)); }
   }
   async function searchWeb() {
-    setWebError("");
-    try { const r = await fetch(API + "/search?q=" + encodeURIComponent(webQuery)); const data = await r.json(); if (!r.ok) throw new Error(data.detail || "Search failed"); setWebResults(data.results || []); }
-    catch (e) { setWebError(String(e)); }
+    setWebError(""); setAiSearchSummary(""); setAiSearchSources([]);
+    try {
+      const r = await fetch(API + "/ai/search?q=" + encodeURIComponent(webQuery));
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || "AI search failed");
+      setWebResults(data.results || []);
+      setAiSearchSummary(data.summary || "");
+      setAiSearchSources(data.sources || []);
+    } catch (e) {
+      setWebError(String(e));
+      try {
+        const fallback = await fetch(API + "/search?q=" + encodeURIComponent(webQuery));
+        const fallbackData = await fallback.json();
+        if (fallback.ok) setWebResults(fallbackData.results || []);
+      } catch { /* Keep the visible search error. */ }
+    }
   }
   function convertUnit() {
     const value = Number(unitValue);
@@ -168,6 +194,7 @@ export function Workspace({ tab }: { tab: string }) {
     <PageHeader eyebrow="THE OPEN WEB" title="Web search" subtitle="Search the web and open results in your browser."/>
     <div className="settings-card task-create"><div className="task-create-row"><input value={webQuery} onChange={e => setWebQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void searchWeb(); }} placeholder="Search anything…"/><button className="primary-button" onClick={() => void searchWeb()}>Search web</button></div></div>
     {webError && <div className="workspace-warning">{webError}</div>}
+    {aiSearchSummary && <article className="settings-card ai-briefing"><span className="eyebrow">ARCANA AI BRIEFING</span><h2>What the sources say</h2><p>{aiSearchSummary}</p><div className="ai-source-list">{aiSearchSources.map((source:any)=><a key={source.number} href={source.url} target="_blank" rel="noreferrer">[{source.number}] {source.title} <ExternalLink size={12}/></a>)}</div></article>}
     <div className="news-grid">{webResults.map((item,i)=><article className="news-card" key={item.link || i}><h2>{item.title}</h2><p>{item.snippet}</p><a href={item.link} target="_blank" rel="noreferrer">Open result <ExternalLink size={13}/></a></article>)}</div>
   </section>;
 
@@ -186,6 +213,8 @@ export function Workspace({ tab }: { tab: string }) {
     <div className="news-categories">{["Top", "India", "World", "Technology", "Science", "Business", "Health"].map(category => <button key={category} className={newsCategory === category ? "selected" : ""} onClick={() => { setNewsCategory(category); void loadNews(category); }}>{category}</button>)}</div>
     <div className="task-create-row news-search"><label>Search headlines <input value={newsQuery} onChange={e => setNewsQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void loadNews(newsCategory); }} placeholder="Search a topic or event"/></label><label>Publisher <input value={newsSource} onChange={e => setNewsSource(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void loadNews(newsCategory); }} placeholder="e.g. BBC, Reuters"/></label><button className="primary-button" onClick={() => void loadNews(newsCategory)}>Search</button></div>
     {newsError && <div className="workspace-warning">{newsError}</div>}
+    {newsBriefing && <article className="settings-card ai-briefing"><span className="eyebrow">ARCANA AI NEWS BRIEFING</span><h2>Key points across today's headlines</h2><p>{newsBriefing}</p></article>}
+    {newsBriefingError && <p className="workspace-note">{newsBriefingError}</p>}
     <div className="news-grid">{news.map((item, i) => <article className="news-card" key={item.link || i}><span className="eyebrow">{item.source} · {item.published}</span><h2>{item.title}</h2>{item.summary && <p>{item.summary}</p>}<a href={item.link} target="_blank" rel="noreferrer">Read original <ExternalLink size={13}/></a></article>)}{!news.length && !newsBusy && !newsError && <div className="empty-state">No headlines loaded yet.</div>}</div>
     <p className="workspace-note">Headlines are fetched from Google News RSS. Always open the original publisher for full reporting and context.</p>
   </section>;
@@ -206,7 +235,7 @@ export function Workspace({ tab }: { tab: string }) {
   if (tab === "Desktop" || tab === "Remote") return <section className="content-page">
     <PageHeader eyebrow="ARCANA CONNECT" title={tab === "Desktop" ? "Desktop awareness" : "Remote access"} subtitle={tab === "Desktop" ? "A local overview of this Windows computer." : "Secure device pairing and remote sessions are the next connection layer."} action={<button className="secondary-button" onClick={() => void loadDesktop()}><RefreshCw size={15}/> Refresh</button>}/>
     {desktopError && <div className="workspace-warning">{desktopError}</div>}
-    {desktop && <><div className="desktop-summary"><div className="settings-card"><Monitor/><span>Computer</span><strong>{desktop.hostname}</strong><small>{desktop.platform}</small></div><div className="settings-card"><Cpu/><span>CPU usage</span><strong>{desktop.cpu_percent == null ? "Unavailable" : `${desktop.cpu_percent}%`}</strong></div><div className="settings-card"><MemoryStick/><span>Memory</span><strong>{desktop.memory_percent == null ? "Unavailable" : `${desktop.memory_percent}%`}</strong><small>{desktop.memory_used_gb == null ? "" : `${desktop.memory_used_gb} / ${desktop.memory_total_gb} GB`}</small></div><div className="settings-card"><HardDrive/><span>Disk free</span><strong>{desktop.disk_free_gb} GB</strong><small>of {desktop.disk_total_gb} GB</small></div><div className="settings-card"><Monitor/><span>Processes</span><strong>{desktop.process_count ?? "—"}</strong><small>{desktop.cpu_cores ?? "—"} cores / {desktop.cpu_threads ?? "—"} threads</small></div><div className="settings-card"><Clock3/><span>Battery</span><strong>{desktop.battery_percent == null ? "Unavailable" : desktop.battery_percent + "%"}</strong><small>{desktop.battery_plugged ? "Plugged in" : "On battery"}</small></div><div className="settings-card"><Globe2/><span>Network sent / received</span><strong>{desktop.network_sent_mb ?? "—"} MB</strong><small>{desktop.network_received_mb ?? "—"} MB</small></div></div></>}
+    {desktop && <><div className="desktop-summary"><div className="settings-card"><Monitor/><span>Computer</span><strong>{desktop.hostname}</strong><small>{desktop.platform}</small></div><div className="settings-card"><Cpu/><span>CPU usage</span><strong>{desktop.cpu_percent == null ? "Unavailable" : `${desktop.cpu_percent}%`}</strong></div><div className="settings-card"><Monitor/><span>GPU usage</span><strong>{desktop.gpu_percent == null ? "Unavailable" : `${desktop.gpu_percent}%`}</strong><small>{desktop.gpu_name || "GPU utilization counter unavailable"}</small></div><div className="settings-card"><MemoryStick/><span>Memory</span><strong>{desktop.memory_percent == null ? "Unavailable" : `${desktop.memory_percent}%`}</strong><small>{desktop.memory_used_gb == null ? "" : `${desktop.memory_used_gb} / ${desktop.memory_total_gb} GB`}</small></div><div className="settings-card"><HardDrive/><span>Disk free</span><strong>{desktop.disk_free_gb} GB</strong><small>of {desktop.disk_total_gb} GB</small></div><div className="settings-card"><Monitor/><span>Processes</span><strong>{desktop.process_count ?? "—"}</strong><small>{desktop.cpu_cores ?? "—"} cores / {desktop.cpu_threads ?? "—"} threads</small></div><div className="settings-card"><Clock3/><span>Battery</span><strong>{desktop.battery_percent == null ? "Unavailable" : desktop.battery_percent + "%"}</strong><small>{desktop.battery_plugged ? "Plugged in" : "On battery"}</small></div><div className="settings-card"><Globe2/><span>Network sent / received</span><strong>{desktop.network_sent_mb ?? "—"} MB</strong><small>{desktop.network_received_mb ?? "—"} MB</small></div></div>{desktop.disk_volumes?.length ? <div className="settings-card disk-volumes"><h2>Storage volumes</h2>{desktop.disk_volumes.map((volume:any)=><div className="disk-volume" key={volume.mountpoint}><div><strong>{volume.mountpoint}</strong><span>{volume.used_gb} GB used · {volume.free_gb} GB free of {volume.total_gb} GB</span></div><div className="disk-meter"><i style={{width: volume.percent + "%"}}/></div></div>)}</div> : null}</>}
     <div className="settings-card remote-status"><ShieldCheck size={23}/><div><strong>{tab === "Desktop" ? "Local monitoring is active" : "Remote pairing is not configured"}</strong><p>{tab === "Desktop" ? "This page reads basic system metrics from the local Arcana service. It does not capture your screen." : "Remote viewing and control require an authenticated pairing flow, encrypted transport, and explicit session approval. No remote port is exposed by this build."}</p></div></div>
     {tab === "Desktop" && <div className="settings-card utility-card"><h2>Quick launch</h2><p>Only these approved local apps can be opened by Arcana.</p><div className="inline-actions">{["calculator","notepad","paint","explorer","settings"].map(app => <button className="secondary-button" key={app} onClick={() => void launchApp(app)}>{app[0].toUpperCase()+app.slice(1)}</button>)}</div></div>}
     <p className="workspace-note">System metrics refresh every five seconds while this page is open. App launching is restricted to the approved list. Screen capture and remote keyboard/mouse control remain disabled until secure pairing and session consent are implemented.</p>
