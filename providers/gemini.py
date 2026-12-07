@@ -12,6 +12,7 @@ class GeminiProvider:
         self.client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
         self.model_name = model_name
         self.fallback_models: list[str] = []
+        self.routing_mode = "auto"
 
     def reply(
         self,
@@ -36,10 +37,18 @@ Recent conversation:
 
 User: {message}
 Arcana:"""
-        candidates = [self.model_name] + [
-            model for model in self.fallback_models
-            if model and model != self.model_name
-        ]
+        fallbacks = [model for model in self.fallback_models if model and model != self.model_name]
+        complex_request = (
+            len(message) > 650
+            or any(term in message.lower() for term in (
+                "compare", "research", "analyse", "analyze", "reason",
+                "step by step", "summarize", "summary", "debug", "plan"
+            ))
+        )
+        if getattr(self, "routing_mode", "auto") == "auto" and complex_request:
+            candidates = fallbacks + [self.model_name]
+        else:
+            candidates = [self.model_name] + fallbacks
         last_error: Exception | None = None
         for model in candidates:
             try:
