@@ -26,6 +26,7 @@ class SummaryRequest(BaseModel):
 class ModelRequest(BaseModel):
     model: str = Field(min_length=3, max_length=100)
     fallback_models: list[str] = Field(default_factory=list, max_length=3)
+    routing_mode: str = "auto"
 
 
 def _provider():
@@ -55,6 +56,7 @@ async def available_models() -> dict[str, Any]:
         "provider": "Google Gemini",
         "selected": getattr(provider, "model_name", ""),
         "fallback_models": list(getattr(provider, "fallback_models", [])),
+        "routing_mode": getattr(provider, "routing_mode", "auto"),
         "configured": True,
         "note": "Model availability depends on your API key, region and current Google AI Studio access."
     }
@@ -69,12 +71,16 @@ async def choose_model(request: ModelRequest) -> dict[str, Any]:
         candidate = candidate.strip()
         if candidate and candidate != model and candidate not in fallbacks:
             fallbacks.append(candidate)
+    if request.routing_mode not in ("auto", "primary"):
+        raise HTTPException(400, "Routing mode must be auto or primary.")
     provider.model_name = model
     provider.fallback_models = fallbacks
+    provider.routing_mode = request.routing_mode
     settings = _runtime.get("settings")
     if isinstance(settings, dict):
         settings["model_name"] = model
         settings["fallback_models"] = fallbacks
+        settings["routing_mode"] = request.routing_mode
         save = _runtime.get("save_settings")
         if callable(save):
             save()
