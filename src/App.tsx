@@ -55,6 +55,10 @@ export default function App() {
   const [aiConfigStatus, setAiConfigStatus] = useState("");
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [activeTab, setActiveTab] = useState("Chat");
+  const [resonaQuery, setResonaQuery] = useState("");
+  const [resonaStatus, setResonaStatus] = useState("Connecting to Resona…");
+  const [resonaTrack, setResonaTrack] = useState<{title:string;artist?:string;thumbnail?:string;playing?:boolean}|null>(null);
+  const resonaFrame = useRef<HTMLIFrameElement>(null);
   const [hoveredTab, setHoveredTab] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const messagesEnd = useRef<HTMLDivElement>(null);
@@ -144,6 +148,33 @@ export default function App() {
   useEffect(() => {
     messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
+
+  useEffect(() => {
+    function onResonaMessage(event: MessageEvent) {
+      if (event.origin !== "https://resonalive.vercel.app" || event.source !== resonaFrame.current?.contentWindow) return;
+      const data = event.data;
+      if (!data || typeof data !== "object" || typeof data.type !== "string") return;
+      if (data.type === "resona:ready") setResonaStatus("Resona connected");
+      if (data.type === "resona:status" && typeof data.message === "string") setResonaStatus(data.message);
+      if (data.type === "resona:track" && data.track && typeof data.track.title === "string") setResonaTrack({ title: data.track.title, artist: String(data.track.artist || ""), thumbnail: String(data.track.thumbnail || ""), playing: !!data.playing });
+      if (data.type === "resona:playing" && typeof data.playing === "boolean") setResonaTrack(current => current ? { ...current, playing: data.playing } : current);
+    }
+    window.addEventListener("message", onResonaMessage);
+    return () => window.removeEventListener("message", onResonaMessage);
+  }, []);
+
+  function sendResonaCommand(command: string, payload: Record<string, unknown> = {}) {
+    const target = resonaFrame.current?.contentWindow;
+    if (!target) { setResonaStatus("Resona is still loading"); return; }
+    target.postMessage({ type: "arcana:command", command, ...payload }, "https://resonalive.vercel.app");
+  }
+
+  function searchResona() {
+    const query = resonaQuery.trim();
+    if (query.length < 3) { setResonaStatus("Enter at least 3 characters to search"); return; }
+    sendResonaCommand("search", { query });
+    setResonaStatus(`Searching Resona for “${query}”…`);
+  }
 
   async function send(overrideText?: string) {
     const value = (overrideText ?? draft).trim();
@@ -601,14 +632,25 @@ export default function App() {
           </div>
         </section>}
         {activeTab === "Music" && <section className="content-page resona-page">
-          <div className="page-title"><div><span className="eyebrow">OFFICIAL MUSIC COMPANION</span><h1>Resona</h1><p>Arcana's official music app. Your music, your library, your listening space.</p></div></div>
-          <div className="resona-hero">
-            <div className="resona-mark"><Music2 size={30}/></div>
-            <div className="resona-copy"><span className="eyebrow">POWERED BY RESONA</span><h2>Let the music flow.</h2><p>Open Resona to search, play and manage your music. Deeper playback controls and voice integration can be added through a dedicated connection between the apps.</p>
-              <a className="primary-button resona-launch" href="https://resonalive.vercel.app/" target="_blank" rel="noreferrer"><Music2 size={16}/> Open Resona <span aria-hidden="true">↗</span></a>
+          <div className="page-title resona-heading"><div><span className="eyebrow">ARCANA × RESONA</span><h1>Music</h1><p>Search, listen and control Resona without leaving Arcana.</p></div><ArcanaPixelFace mood={resonaTrack?.playing ? "speaking" : "idle"} size={54}/></div>
+          <div className="resona-control-card">
+            <form className="resona-search" onSubmit={event => { event.preventDefault(); searchResona(); }}>
+              <input value={resonaQuery} onChange={event => setResonaQuery(event.target.value)} placeholder="Search songs, artists or albums…" aria-label="Search Resona"/>
+              <button className="primary-button" type="submit"><Search size={16}/> Search</button>
+            </form>
+            <div className="resona-now-playing">
+              {resonaTrack?.thumbnail ? <img src={resonaTrack.thumbnail} alt="" /> : <div className="resona-art-placeholder"><Music2 size={22}/></div>}
+              <div className="resona-track-copy"><span className="eyebrow">NOW PLAYING</span><strong>{resonaTrack?.title || "Nothing playing yet"}</strong><small>{resonaTrack?.artist || "Choose a track in Resona"}</small></div>
+              <div className="resona-transport">
+                <button className="secondary-button" onClick={() => sendResonaCommand("previous")} aria-label="Previous track"><ChevronDown className="resona-prev-icon" size={17}/></button>
+                <button className="primary-button" onClick={() => sendResonaCommand("toggle")} aria-label={resonaTrack?.playing ? "Pause" : "Play"}>{resonaTrack?.playing ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button>
+                <button className="secondary-button" onClick={() => sendResonaCommand("next")} aria-label="Next track"><ChevronDown className="resona-next-icon" size={17}/></button>
+              </div>
             </div>
+            <div className="resona-status"><span className="resona-status-dot"/>{resonaStatus}<a href="https://resonalive.vercel.app/" target="_blank" rel="noreferrer">Open full Resona ↗</a></div>
           </div>
-          <p className="workspace-note">Resona opens as a separate app experience. Playback status, track search and remote controls are planned for a later integration layer.</p>
+          <div className="resona-embed-shell"><iframe ref={resonaFrame} title="Resona music player" src="https://resonalive.vercel.app/" allow="autoplay; encrypted-media; picture-in-picture" onLoad={() => { setResonaStatus("Resona loaded — connecting controls…"); resonaFrame.current?.contentWindow?.postMessage({type:"arcana:hello"}, "https://resonalive.vercel.app"); }}/></div>
+          <p className="workspace-note">Arcana controls Resona through a restricted cross-app bridge. Your Resona account, playlists and listening history stay in Resona.</p>
         </section>}
         {activeTab === "Appearance" && <Workspace tab="Appearance"/>}
         {["News", "Tasks", "Utilities", "Desktop", "Remote", "Integrations"].includes(activeTab) && <Workspace tab={activeTab}/>}
