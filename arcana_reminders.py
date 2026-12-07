@@ -24,7 +24,7 @@ def schedule(task_id: int, title: str, due_at: str | None, recurrence: str, data
             "$xml=[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]::new()\n"
             f"$xml.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>Arcana reminder</text><text>{safe}</text></binding></visual></toast>')\n"
             "$toast=[Windows.UI.Notifications.ToastNotification]::new($xml)\n"
-            "$n=[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Arcana')\n$n.Show($toast)\n",encoding="utf-8")
+            "$n=[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier()\n$n.Show($toast)\n",encoding="utf-8")
         action=f'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{toast}"'
         days=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"][when.weekday()]
         trigger = f"$trigger=New-ScheduledTaskTrigger -Once -At ([datetime]'{when:%Y-%m-%d %H:%M:%S}')"
