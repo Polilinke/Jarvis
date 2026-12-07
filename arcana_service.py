@@ -45,6 +45,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 store = None
 assistant = None
 settings: dict[str, Any] = dict(DEFAULT_SETTINGS)
+environment_status: dict[str, Any] = {"env_file_loaded": False, "env_file_path": None, "gemini_configured": False}
 chat_lock = threading.Lock()
 voice_lock = threading.Lock()
 
@@ -197,47 +198,44 @@ async def startup() -> None:
     # to src-tauri, the install directory, or another runtime folder. Search
     # parent directories as well as the sidecar and app-data directories so
     # a project-root .env is found reliably during development.
-    env_files: list[Path] = []
+    # Prefer the exact path supplied by Tauri. Fall back to the project root,
+    # executable directory and app-data directory for manual/dev launches.
     configured_env_file = os.environ.get("ARCANA_ENV_FILE", "").strip()
+    candidates: list[Path] = []
     if configured_env_file:
-        env_files.append(Path(configured_env_file).expanduser())
+        candidates.append(Path(configured_env_file).expanduser())
 
-    search_roots = [Path.cwd(), ROOT, Path(sys.executable).resolve().parent]
-    for root in search_roots:
+    for root in (ROOT, Path(sys.executable).resolve().parent, Path.cwd(), DATA_DIR):
         current = root.resolve()
         for _ in range(7):
             candidate = current / ".env"
-            if candidate not in env_files:
-                env_files.append(candidate)
+            if candidate not in candidates:
+                candidates.append(candidate)
             if current.parent == current:
                 break
             current = current.parent
 
-    app_data_env = DATA_DIR / ".env"
-    if app_data_env not in env_files:
-        env_files.append(app_data_env)
-
-    loaded_env_files: list[Path] = []
-    for env_file in env_files:
-        if env_file.is_file():
-            load_dotenv(env_file, override=False)
-            loaded_env_files.append(env_file.resolve())
-
-    if loaded_env_files:
-        for env_file in loaded_env_files:
-            print(f"Arcana: loaded environment file: {env_file}", file=sys.stderr)
+    selected_env = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+    environment_status["env_file_loaded"] = selected_env is not None
+    environment_status["env_file_path"] = str(selected_env) if selected_env else None
+    if selected_env is not None:
+        # override=True also replaces an accidentally inherited empty variable.
+        load_dotenv(selected_env, override=True)
+        print(f"Arcana: loaded environment file: {selected_env}", file=sys.stderr)
     else:
         print(
-            "Arcana: no .env file found. Set ARCANA_ENV_FILE or place .env "
-            "in the project root or Arcana app-data folder.",
+            "Arcana: no .env file found. Place .env in the project root or "
+            "Arcana app-data folder, or set ARCANA_ENV_FILE.",
             file=sys.stderr,
         )
-    if not os.getenv("GEMINI_API_KEY", "").strip():
-        print(
-            "Arcana: GEMINI_API_KEY was not found. Checked .env files beside "
-            "the working directory, sidecar, parent folders, and app data.",
-            file=sys.stderr,
-        )
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    environment_status["gemini_configured"] = bool(api_key)
+    print(
+        "Arcana: Gemini API key detected." if api_key
+        else "Arcana: GEMINI_API_KEY is missing; chat will be unavailable.",
+        file=sys.stderr,
+    )
     settings = _read_settings()
 
     from memory.store import MemoryStore
@@ -248,7 +246,6 @@ async def startup() -> None:
         if "recurrence" not in task_columns:
             store.connection.execute("ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'None'")
         store.connection.commit()
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key:
         from brain.assistant import Jarvis
         from providers.gemini import GeminiProvider
@@ -272,7 +269,9 @@ async def health() -> dict[str, Any]:
     ready = assistant is not None
     return {
         "ready": ready,
-        "message": "Arcana ready" if ready else "Add GEMINI_API_KEY to the Arcana .env file, then restart Arcana",
+        "gemini_configured": bool(environment_status.get("gemini_configured")),
+        "env_file_loaded": bool(environment_status.get("env_file_loaded")),
+        "message": "Arcana ready" if ready else "Gemini is not configured. Check the local .env file and restart Arcana.",
     }
 
 
