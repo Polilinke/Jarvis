@@ -4,7 +4,7 @@ import { CalendarClock, CheckCircle2, Clock3, ExternalLink, Globe2, HardDrive, M
 const API = "http://127.0.0.1:8765";
 type Task = { id: number; title: string; due_at: string | null; priority: string; completed: boolean; created_at: string; recurrence?: string };
 type NewsItem = { title: string; source: string; link: string; published: string; summary: string };
-type DesktopStatus = { platform: string; hostname: string; cpu_percent: number | null; memory_percent: number | null; memory_used_gb: number | null; memory_total_gb: number | null; disk_free_gb: number; disk_total_gb: number };
+type DesktopStatus = { platform: string; hostname: string; cpu_percent: number | null; memory_percent: number | null; memory_used_gb: number | null; memory_total_gb: number | null; disk_free_gb: number; disk_total_gb: number; process_count?: number; cpu_cores?: number; cpu_threads?: number; battery_percent?: number | null; battery_plugged?: boolean | null; network_sent_mb?: number; network_received_mb?: number; boot_time?: string };
 
 function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: ReactNode }) {
   return <div className="page-title"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>;
