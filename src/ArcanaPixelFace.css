@@ -1,0 +1,21 @@
+.arcana-pixel-face{display:block;flex:none;color:#58d8f5;overflow:visible;filter:drop-shadow(0 0 7px color-mix(in srgb,currentColor 34%,transparent));image-rendering:pixelated}
+.arcana-pixel-face .face-glow{opacity:.9}
+.arcana-pixel-face .face-screen{opacity:1}
+.arcana-pixel-face.mood-idle .face-eyes{animation:arcanaBlink 5s steps(1,end) infinite}
+.arcana-pixel-face.mood-thinking{color:#91a9ff;animation:arcanaThink 1.1s steps(2,end) infinite}
+.arcana-pixel-face.mood-listening{color:#61e5c2;animation:arcanaListen .8s steps(2,end) infinite}
+.arcana-pixel-face.mood-speaking{color:#75d9ff}
+.arcana-pixel-face .listening-pixels{animation:arcanaListen .8s steps(2,end) infinite}
+@keyframes arcanaBlink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.25)}}
+@keyframes arcanaThink{0%,100%{transform:translateY(0)}50%{transform:translateY(-1px)}}
+@keyframes arcanaListen{0%,100%{opacity:.55}50%{opacity:1}}
+.pixel-welcome{width:94px;height:94px;border-radius:22px}
+.pixel-welcome .arcana-pixel-face{width:76px;height:76px}
+.pixel-avatar{border-radius:8px!important;background:transparent!important;border:0!important}
+.resona-hero{display:flex;align-items:center;gap:24px;padding:28px;border:1px solid #ffffff16;border-radius:20px;background:radial-gradient(ellipse at 10% 10%,#2dd4bf18,transparent 50%),#14141a}
+.resona-mark{width:76px;height:76px;flex:none;display:grid;place-items:center;border:1px solid #2dd4bf55;border-radius:22px;background:#2dd4bf16;color:#5de1cf}
+.resona-copy{min-width:0}
+.resona-copy h2{margin:8px 0;color:#f4f1fa;font-size:24px;letter-spacing:-.04em}
+.resona-copy p{max-width:620px;margin:0 0 18px;color:#aaa5b4;font-size:12px;line-height:1.7}
+.resona-launch{text-decoration:none}
+@media(max-width:600px){.resona-hero{align-items:flex-start;flex-direction:column;padding:21px}.resona-copy h2{font-size:21px}}
