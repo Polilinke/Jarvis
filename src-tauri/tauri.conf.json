@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' asset: data:; connect-src ipc: http://ipc.localhost http://127.0.0.1:8765"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' asset: data: https:; frame-src https://resonalive.vercel.app https://www.youtube.com https://www.youtube-nocookie.com; connect-src ipc: http://ipc.localhost http://127.0.0.1:8765"
     }
   },
   "bundle": {
