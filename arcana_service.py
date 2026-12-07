@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from arcana_extras import router as extras_router
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("ARCANA_DATA_DIR", ROOT / "data")).expanduser()
@@ -46,6 +47,7 @@ chat_lock = threading.Lock()
 voice_lock = threading.Lock()
 
 app = FastAPI(title="Arcana local service", docs_url=None, redoc_url=None)
+app.include_router(extras_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
