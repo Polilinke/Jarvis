@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   AudioLines, Bot, Check, ChevronDown, Clock3, Mic, MicOff, MessageCircle,
   Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X,
-  Newspaper, CalendarCheck, LayoutGrid, Monitor, Smartphone, AppWindow
+  Newspaper, CalendarCheck, LayoutGrid, Monitor, Smartphone, AppWindow, Search
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS: Settings = {
 const TABS = [
   { id: "Chat", icon: MessageCircle, label: "Chat" },
   { id: "History", icon: Clock3, label: "History" },
+  { id: "Search", icon: Search, label: "Search" },
   { id: "Memory", icon: Bot, label: "Memory" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Appearance", icon: Palette, label: "Appearance" },
@@ -44,6 +45,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [draft, setDraft] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
   const [activeTab, setActiveTab] = useState("Chat");
   const [hoveredTab, setHoveredTab] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -344,8 +346,9 @@ export default function App() {
 
         {activeTab === "History" && <section className="content-page">
           <div className="page-title"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Conversation history</h1><p>Pick up where you left off.</p></div><button className="primary-button" onClick={createConversation}><Plus size={16}/> New chat</button></div>
+          <input className="history-search" value={historyQuery} onChange={e => setHistoryQuery(e.target.value)} placeholder="Search conversations by title or preview…"/>
           <div className="conversation-grid">
-            {conversations.map(item => (
+            {conversations.filter(item => (item.title + " " + (item.preview || "")).toLowerCase().includes(historyQuery.toLowerCase())).map(item => (
               <article className="conversation-card" key={item.id}>
                 <button className="conversation-open" onClick={() => void loadConversation(item.id)}>
                   <MessageCircle size={17}/><strong>{item.title || "New chat"}</strong>
