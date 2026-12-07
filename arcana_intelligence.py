@@ -1,6 +1,7 @@
 """AI-assisted search and source-grounded summaries for Arcana."""
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import re
@@ -111,7 +112,7 @@ async def summarize(request: SummaryRequest) -> dict[str, Any]:
     )
     try:
         provider = _provider()
-        summary = provider.reply(prompt, [], [])
+        summary = await asyncio.to_thread(provider.reply, prompt, [], [])
         return {
             "summary": summary,
             "sources": [{"number": i, "title": item["title"], "source": item["source"], "url": item["link"]} for i, item in enumerate(items, 1)],
@@ -130,9 +131,11 @@ async def ai_search(q: str) -> dict[str, Any]:
         raise HTTPException(400, "Enter a search up to 180 characters.")
     try:
         url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})
-        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 ArcanaDesktop/0.4"})
-        with urllib.request.urlopen(request, timeout=15) as response:
-            page = response.read(1_500_000).decode("utf-8", "replace")
+        def download_page() -> str:
+            request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 ArcanaDesktop/0.4"})
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return response.read(1_500_000).decode("utf-8", "replace")
+        page = await asyncio.to_thread(download_page)
         links = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', page, re.I | re.S)
         snippets = re.findall(r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', page, re.I | re.S)
         clean = lambda value: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", value)).strip()
