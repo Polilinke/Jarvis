@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   AudioLines, Bot, Check, ChevronDown, Clock3, Mic, MicOff, MessageCircle,
   Palette, Plus, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Pencil, BrainCircuit, Folder,
-  Newspaper, CalendarCheck, LayoutGrid, Monitor, Smartphone, AppWindow, Search
+  Newspaper, CalendarCheck, LayoutGrid, Monitor, Smartphone, AppWindow, Search, Music2
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
+import { ArcanaPixelFace } from "./ArcanaPixelFace";
 
 type Message = { role: "you" | "arcana"; text: string };
 type Conversation = { id: number; title: string; folder?: string; preview?: string; updated_at?: string };
@@ -21,6 +22,7 @@ const DEFAULT_SETTINGS: Settings = {
 };
 const TABS = [
   { id: "Chat", icon: MessageCircle, label: "Chat" },
+  { id: "Music", icon: Music2, label: "Resona" },
   { id: "History", icon: Clock3, label: "History" },
   { id: "Search", icon: Search, label: "Search" },
   { id: "Memory", icon: Bot, label: "Memory" },
@@ -469,7 +471,7 @@ export default function App() {
           <div className="chat-scroll">
             {messages.length === 0 ? (
               <div className="welcome">
-                <div className="welcome-mark"><Sparkles size={25}/></div>
+                <div className="welcome-mark pixel-welcome"><ArcanaPixelFace mood="idle" size={76}/></div>
                 <h1>What can I help with?</h1>
                 <p>Ask anything. Arcana is ready.</p>
               </div>
@@ -477,7 +479,7 @@ export default function App() {
               <div className="message-list">
                 {messages.map((message, index) => (
                   <article className={`message-row ${message.role}`} key={index}>
-                    {message.role === "arcana" && <div className="assistant-avatar"><Sparkles size={15}/></div>}
+                    {message.role === "arcana" && <div className="assistant-avatar pixel-avatar"><ArcanaPixelFace mood={busy ? "thinking" : "idle"} size={30}/></div>}
                     <div className="message-bubble">
                       <div className="message-author">{message.role === "you" ? "You" : "Arcana"}</div>
                       <p>{message.text}</p>
@@ -597,6 +599,16 @@ export default function App() {
             <div><strong>Save appearance</strong><p>Your colour preference is stored locally.</p></div>
             <button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save changes</button>
           </div>
+        </section>}
+        {activeTab === "Music" && <section className="content-page resona-page">
+          <div className="page-title"><div><span className="eyebrow">OFFICIAL MUSIC COMPANION</span><h1>Resona</h1><p>Arcana's official music app. Your music, your library, your listening space.</p></div></div>
+          <div className="resona-hero">
+            <div className="resona-mark"><Music2 size={30}/></div>
+            <div className="resona-copy"><span className="eyebrow">POWERED BY RESONA</span><h2>Let the music flow.</h2><p>Open Resona to search, play and manage your music. Deeper playback controls and voice integration can be added through a dedicated connection between the apps.</p>
+              <a className="primary-button resona-launch" href="https://resonalive.vercel.app/" target="_blank" rel="noreferrer"><Music2 size={16}/> Open Resona <span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
+          <p className="workspace-note">Resona opens as a separate app experience. Playback status, track search and remote controls are planned for a later integration layer.</p>
         </section>}
         {activeTab === "Appearance" && <Workspace tab="Appearance"/>}
         {["News", "Tasks", "Utilities", "Desktop", "Remote", "Integrations"].includes(activeTab) && <Workspace tab={activeTab}/>}
