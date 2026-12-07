@@ -101,7 +101,7 @@ def _gpu_metrics() -> dict:
                     result["gpu_percent"] = round(float(data["util"]), 1)
         except Exception:
             pass
-        if not result["gpu_name"]:
+        if result["gpu_percent"] is None:
             try:
                 completed = subprocess.run(
                     ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
