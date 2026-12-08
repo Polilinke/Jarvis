@@ -14,11 +14,12 @@ type Memory = { id: number; text: string; source?: string; created_at?: string }
 type Settings = {
   accent: string; voice_profile: string; voice_style: string;
   response_style: string; voice_enabled: boolean;
+  companion_position: "center" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
 };
 const API = "http://127.0.0.1:8765";
 const DEFAULT_SETTINGS: Settings = {
-  accent: "#a78bfa", voice_profile: "British Male", voice_style: "Natural",
-  response_style: "Balanced", voice_enabled: true
+  accent: "#a78bfa", voice_profile: "en-GB-RyanNeural", voice_style: "Natural",
+  response_style: "Balanced", voice_enabled: true, companion_position: "center"
 };
 const TABS = [
   { id: "Chat", icon: MessageCircle, label: "Chat" },
@@ -28,7 +29,7 @@ const TABS = [
   { id: "Memory", icon: Bot, label: "Memory" },
   { id: "AI", icon: BrainCircuit, label: "AI" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
-  { id: "Appearance", icon: Palette, label: "Appearance" },
+  { id: "Appearance", icon: Palette, label: "Customize" },
   { id: "News", icon: Newspaper, label: "News" },
   { id: "Tasks", icon: CalendarCheck, label: "Tasks" },
   { id: "Utilities", icon: LayoutGrid, label: "Utilities" },
@@ -47,6 +48,8 @@ export default function App() {
   const [status, setStatus] = useState("Connecting…");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const speechAudioRef = useRef<HTMLAudioElement | null>(null);
   const [draft, setDraft] = useState("");
   const [historyQuery, setHistoryQuery] = useState("");
   const [aiModel, setAiModel] = useState("gemini-3.5-flash-lite");
@@ -118,7 +121,10 @@ export default function App() {
             const loaded = await settingsResponse.json();
             const normalized = {
               ...DEFAULT_SETTINGS, ...loaded,
-              voice_profile: loaded.voice_profile?.includes("Russian") ? "Russian Male" : "British Male"
+              voice_profile: loaded.voice_profile === "British Male" || loaded.voice_profile === "Russian Male"
+                ? DEFAULT_SETTINGS.voice_profile
+                : (loaded.voice_profile || DEFAULT_SETTINGS.voice_profile),
+              companion_position: loaded.companion_position || "center"
             };
             setSettings(normalized);
           }
@@ -187,17 +193,22 @@ export default function App() {
       : /^(?:arcana[, ]*)?(?:previous|back)(?: song| track)?$/i.test(value) ? "previous" : "";
     if (musicSearch?.[1]) {
       const query = musicSearch[1].trim();
-      setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: `Searching Resona for “${query}”.` }]);
+      const reply = `Searching Resona for “${query}”.`;
+      setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: reply }]);
+      if (settings.voice_enabled) void speakReply(reply);
       setDraft(""); setActiveTab("Music"); sendResonaCommand("search", { query }); return;
     }
     if (playSpecific?.[1] && !/^(music|song|resona)$/i.test(playSpecific[1].trim())) {
       const query = playSpecific[1].trim();
-      setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: `Finding “${query}” in Resona and starting the closest match.` }]);
+      const reply = `Finding “${query}” in Resona and starting the closest match.`;
+      setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: reply }]);
+      if (settings.voice_enabled) void speakReply(reply);
       setDraft(""); setActiveTab("Music"); sendResonaCommand("play-search", { query }); return;
     }
     if (musicAction) {
       const labels: Record<string,string> = { pause: "Pausing Resona.", play: "Resuming Resona.", next: "Skipping to the next track.", previous: "Going to the previous track." };
       setMessages(current => [...current, { role: "you", text: value }, { role: "arcana", text: labels[musicAction] }]);
+      if (settings.voice_enabled) void speakReply(labels[musicAction]);
       setDraft(""); setActiveTab("Music"); sendResonaCommand(musicAction); return;
     }
     setMessages(current => [...current, { role: "you", text: value }]);
@@ -211,6 +222,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "Request failed");
       setMessages(current => [...current, { role: "arcana", text: data.reply }]);
+      if (settings.voice_enabled && data.reply) void speakReply(data.reply);
       await loadConversations();
     } catch (error) {
       setMessages(current => [...current, { role: "arcana", text: `Could not reach Arcana service: ${String(error)}` }]);
@@ -449,13 +461,43 @@ export default function App() {
     } catch (error) { setStatus(String(error)); }
   }
 
-  async function testVoice() {
+  async function speakReply(text: string) {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    speechAudioRef.current?.pause();
+    speechAudioRef.current = null;
+    window.speechSynthesis?.cancel();
+    setSpeaking(true);
     try {
-      await saveSettings();
-      const response = await fetch(`${API}/speak`, { method: "POST" });
-      if (!response.ok) throw new Error("Voice test failed.");
-      setStatus("Playing voice test");
-    } catch (error) { setStatus(String(error)); }
+      const response = await fetch(`${API}/speak`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: cleanText.slice(0, 7000), voice_profile: settings.voice_profile, voice_style: settings.voice_style })
+      });
+      if (!response.ok) throw new Error("Online voice unavailable");
+      const audioUrl = URL.createObjectURL(await response.blob());
+      const audio = new Audio(audioUrl);
+      speechAudioRef.current = audio;
+      audio.onended = () => { setSpeaking(false); URL.revokeObjectURL(audioUrl); if (speechAudioRef.current === audio) speechAudioRef.current = null; };
+      audio.onerror = () => { setSpeaking(false); URL.revokeObjectURL(audioUrl); if (speechAudioRef.current === audio) speechAudioRef.current = null; };
+      await audio.play();
+    } catch {
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      const voices = window.speechSynthesis?.getVoices?.() || [];
+      const language = settings.voice_profile.slice(0, 5).toLowerCase();
+      const localVoice = voices.find(voice => voice.lang.toLowerCase().startsWith(language))
+        || voices.find(voice => voice.lang.toLowerCase().startsWith("en"));
+      if (localVoice) utterance.voice = localVoice;
+      utterance.rate = settings.voice_style === "Warm & relaxed" ? 0.92 : settings.voice_style === "Bright & expressive" ? 1.06 : 1;
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => setSpeaking(false);
+      window.speechSynthesis?.speak(utterance);
+    }
+  }
+
+  async function testVoice() {
+    await saveSettings();
+    void speakReply("Hello. I am Arcana. Your desktop assistant is ready.");
   }
 
   function setPreference<K extends keyof Settings>(key: K, value: Settings[K]) {
@@ -518,6 +560,12 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        <div className={`arcana-companion companion-${settings.companion_position}`} aria-live="polite" aria-label="Arcana animated companion">
+          <div className="companion-face"><ArcanaPixelFace mood={speaking ? "speaking" : listening ? "listening" : busy ? "thinking" : "idle"} size={68}/></div>
+          <span className="companion-name">ARCANA</span>
+          {(speaking || listening || busy) && <span className="companion-caption">{speaking ? "Speaking…" : listening ? "Listening…" : "Thinking…"}</span>}
+        </div>
 
         {activeTab === "Chat" && <section className="chat-screen">
           <div className="chat-scroll">
@@ -605,8 +653,13 @@ export default function App() {
             <div className="voice-fields">
               <label>Voice profile
                 <select value={settings.voice_profile} onChange={event => setPreference("voice_profile", event.target.value)}>
-                  <option value="British Male">British male · English (UK)</option>
-                  <option value="Russian Male">Russian male · Русский</option>
+                  <option value="en-GB-RyanNeural">Ryan · British male</option>
+                  <option value="en-GB-ThomasNeural">Thomas · British male</option>
+                  <option value="en-GB-SoniaNeural">Sonia · British female</option>
+                  <option value="en-IN-PrabhatNeural">Prabhat · Indian male</option>
+                  <option value="en-IN-NeerjaNeural">Neerja · Indian female</option>
+                  <option value="en-US-GuyNeural">Guy · American male</option>
+                  <option value="en-US-JennyNeural">Jenny · American female</option>
                 </select>
               </label>
               <label>Speaking style
@@ -615,15 +668,13 @@ export default function App() {
                 </select>
               </label>
               <div className="voice-availability">
-                {voiceInfo?.profiles?.[settings.voice_profile]?.available
-                  ? <><Check size={15}/> Installed voice: {voiceInfo.profiles[settings.voice_profile].voice_name}</>
-                  : <><X size={15}/> Matching Windows voice not detected. Install the language voice in Windows Settings.</>}
+                <Check size={15}/> {voiceInfo?.engine || "Microsoft Edge neural voices"} · Online, no API key required. Windows speech is the offline fallback.
               </div>
               <div className="inline-actions"><button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save voice</button><button className="secondary-button" onClick={() => void testVoice()}><AudioLines size={16}/> Test voice</button></div>
             </div>
           </div>
           <div className="settings-card voice-toggle">
-            <div><strong>Spoken AI replies</strong><p>Read Arcana's replies aloud using your selected Windows voice. No extra Gemini speech request.</p></div>
+            <div><strong>Spoken AI replies</strong><p>Arcana speaks replies with your selected neural voice. If the online voice is unavailable, Windows speech is used instead.</p></div>
             <button className={`switch ${settings.voice_enabled ? "on" : ""}`} onClick={() => { const next = { ...settings, voice_enabled: !settings.voice_enabled }; setSettings(next); void saveSettings(next); }} aria-label="Toggle spoken replies"><span/></button>
           </div>
           <div className="settings-card voice-toggle">
@@ -637,10 +688,16 @@ export default function App() {
         </section>}
 
         {activeTab === "Appearance" && <section className="content-page">
-          <div className="page-title"><div><span className="eyebrow">MAKE IT YOURS</span><h1>Appearance</h1><p>Change Arcana's accent colour across the entire interface.</p></div></div>
+          <div className="page-title"><div><span className="eyebrow">MAKE IT YOURS</span><h1>Customize</h1><p>Personalize Arcana's look, background and companion position.</p></div></div>
           <div className="settings-card appearance-card">
             <div><strong>Accent colour</strong><p>Buttons, highlights, active tabs and interface glow.</p></div>
             <input type="color" value={settings.accent} onChange={event => setPreference("accent", event.target.value)} aria-label="Accent colour"/>
+          </div>
+          <div className="settings-card companion-position-card">
+            <div><strong>Pixel companion position</strong><p>Choose where Arcana's animated face appears on your screen. Center is the default.</p></div>
+            <select value={settings.companion_position} onChange={event => setPreference("companion_position", event.target.value as Settings["companion_position"])}>
+              <option value="center">Center</option><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
+            </select>
           </div>
           <div className="palette-row">
             {["#a78bfa", "#60a5fa", "#2dd4bf", "#f59e0b", "#f472b6", "#e5e7eb"].map(color =>

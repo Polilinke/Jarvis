@@ -7,3 +7,5 @@ SpeechRecognition[audio,vosk]==3.18.0
 PyInstaller>=6.10,<7
 
 psutil==7.0.0
+
+edge-tts==7.3.1

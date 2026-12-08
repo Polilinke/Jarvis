@@ -215,3 +215,28 @@ button{color:inherit}
 .ai-config label{display:flex;flex-direction:column;gap:7px;color:#c9c4d0;font-size:11px}
 .ai-config input{height:40px;padding:0 11px;border:1px solid #ffffff20;border-radius:10px;background:#0f0f14;color:#eeeaf5;font-size:11px}
 .ai-config-note{color:#898594;font-size:10px;line-height:1.6}
+
+
+/* Custom wallpaper contrast and the floating Arcana companion */
+.app{isolation:isolate}
+.app:before{background-image:linear-gradient(rgba(7,10,17,var(--wallpaper-dim,.78)),rgba(7,10,17,var(--wallpaper-dim,.78))),var(--arcana-wallpaper,none)}
+.sidebar{background:rgba(10,13,21,.96);backdrop-filter:blur(22px) saturate(125%)}
+.topbar{background:rgba(9,12,20,.94);backdrop-filter:blur(24px) saturate(130%)}
+.composer,.settings-card,.conversation-card,.memory-card,.news-card,.utility-card,.resona-control-card,.resona-embed-shell{background-color:rgba(13,17,27,.94);backdrop-filter:blur(20px) saturate(125%);border-color:rgba(255,255,255,.17)}
+.message-row.you .message-bubble{background:rgba(23,27,39,.96);backdrop-filter:blur(16px);border-color:rgba(255,255,255,.16)}
+.message-bubble p,.welcome h1,.page-title h1,.settings-card strong{text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.wallpaper-preview{border:1px solid rgba(255,255,255,.2);border-radius:14px;overflow:hidden;text-shadow:0 2px 8px #000}
+.companion-position-card{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:12px}
+.companion-position-card strong{font-size:12px}
+.companion-position-card p{margin-top:5px;max-width:580px}
+.companion-position-card select{min-width:170px;height:40px;padding:0 11px;border:1px solid #ffffff25;border-radius:10px;background:#0c111c;color:#f2f4fa;font-size:11px}
+.arcana-companion{position:fixed;z-index:6;width:112px;min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:9px 8px;border:1px solid rgba(111,210,255,.3);border-radius:18px;background:rgba(5,12,22,.91);backdrop-filter:blur(18px) saturate(130%);box-shadow:0 12px 42px rgba(0,0,0,.42),0 0 28px rgba(64,190,255,.12);pointer-events:none;transition:left .24s ease,right .24s ease,top .24s ease,bottom .24s ease,transform .24s ease}
+.companion-center{left:50%;top:50%;transform:translate(-50%,-50%)}
+.companion-top-left{left:18px;top:94px}
+.companion-top-right{right:18px;top:94px}
+.companion-bottom-left{left:18px;bottom:18px}
+.companion-bottom-right{right:18px;bottom:18px}
+.companion-face{width:78px;height:72px;display:grid;place-items:center}
+.companion-name{color:#9bb9c9;font-size:8px;font-weight:800;letter-spacing:.2em}
+.companion-caption{color:#70d8f5;font-size:9px;letter-spacing:.04em}
+@media(max-width:850px){.companion-position-card{align-items:flex-start;flex-direction:column}.companion-position-card select{width:100%}.arcana-companion{width:94px;min-height:94px;padding:6px}.companion-face{transform:scale(.86);height:62px}}

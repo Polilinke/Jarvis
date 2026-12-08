@@ -22,6 +22,7 @@ import psutil
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from arcana_extras import router as extras_router
@@ -33,13 +34,24 @@ DATA_DIR = Path(os.environ.get("ARCANA_DATA_DIR", ROOT / "data")).expanduser()
 SETTINGS_FILE = DATA_DIR / "arcana_settings.json"
 DATABASE_FILE = DATA_DIR / "jarvis.db"
 
+EDGE_TTS_VOICES = {
+    "en-GB-RyanNeural": "Ryan · British male",
+    "en-GB-ThomasNeural": "Thomas · British male",
+    "en-GB-SoniaNeural": "Sonia · British female",
+    "en-IN-PrabhatNeural": "Prabhat · Indian male",
+    "en-IN-NeerjaNeural": "Neerja · Indian female",
+    "en-US-GuyNeural": "Guy · American male",
+    "en-US-JennyNeural": "Jenny · American female",
+}
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     "accent": "#b49aff",
-    "voice_profile": "British Male",
+    "voice_profile": "en-GB-RyanNeural",
     "voice_style": "Natural",
     "response_style": "Balanced",
     "voice_enabled": True,
-    "schema_version": 2,
+    "companion_position": "center",
+    "schema_version": 3,
 }
 
 store = None
@@ -103,6 +115,13 @@ class SettingsRequest(BaseModel):
     voice_style: str | None = None
     response_style: str | None = None
     voice_enabled: bool | None = None
+    companion_position: str | None = None
+
+
+class SpeakRequest(BaseModel):
+    text: str
+    voice_profile: str = "en-GB-RyanNeural"
+    voice_style: str = "Natural"
 
 def _read_settings() -> dict[str, Any]:
     try:
@@ -116,7 +135,11 @@ def _read_settings() -> dict[str, Any]:
                 merged["voice_enabled"] = True
                 if merged.get("voice_profile") in ("British Female", "British"):
                     merged["voice_profile"] = "British Male"
-            merged["schema_version"] = 2
+            if merged.get("voice_profile") not in EDGE_TTS_VOICES:
+                merged["voice_profile"] = DEFAULT_SETTINGS["voice_profile"]
+            if merged.get("companion_position") not in ("center", "top-left", "top-right", "bottom-left", "bottom-right"):
+                merged["companion_position"] = "center"
+            merged["schema_version"] = 3
             return merged
     except (OSError, ValueError):
         pass
@@ -346,12 +369,6 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
             return assistant.respond(text, conversation_id)
 
     reply, should_exit = await asyncio.to_thread(respond)
-    if settings.get("voice_enabled") and reply:
-        threading.Thread(
-            target=_speak_reply,
-            args=(reply, str(settings.get("voice_profile", "British Male")), str(settings.get("voice_style", "Natural"))),
-            daemon=True,
-        ).start()
     return {"reply": reply, "should_exit": should_exit}
 
 
@@ -366,28 +383,33 @@ async def listen() -> dict[str, str]:
 
 
 @app.post("/speak")
-async def speak_test() -> dict[str, bool]:
-    profile = str(settings.get("voice_profile", "British Male"))
-    threading.Thread(
-        target=_speak_reply,
-        args=(f"Hello. This is Arcana speaking with the {profile} voice profile.", profile, str(settings.get("voice_style", "Natural"))),
-        daemon=True,
-    ).start()
-    return {"success": True}
+async def speak_reply(request: SpeakRequest):
+    text = request.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Speech text cannot be empty.")
+    if len(text) > 7000:
+        raise HTTPException(status_code=413, detail="Speech text is too long.")
+    if request.voice_profile not in EDGE_TTS_VOICES:
+        raise HTTPException(status_code=400, detail="Choose a supported Arcana voice.")
+    try:
+        import edge_tts
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="Online neural voices are not installed. Rebuild Arcana with the latest requirements.") from exc
+    rate = {"Natural": "+0%", "Warm & relaxed": "-8%", "Bright & expressive": "+7%"}.get(request.voice_style, "+0%")
+    async def audio_stream():
+        communicator = edge_tts.Communicate(text, request.voice_profile, rate=rate)
+        async for chunk in communicator.stream():
+            if chunk.get("type") == "audio":
+                yield chunk["data"]
+    return StreamingResponse(audio_stream(), media_type="audio/mpeg", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/voices")
 async def voices() -> dict[str, Any]:
-    installed = await asyncio.to_thread(_installed_voices)
     return {
-        "voices": installed,
-        "profiles": {
-            profile: {
-                "available": bool(_voice_for_profile(profile, installed)),
-                "voice_name": _voice_for_profile(profile, installed) or None,
-            }
-            for profile in ("British Male", "Russian Male")
-        },
+        "engine": "Microsoft Edge neural voices",
+        "requires_internet": True,
+        "voices": [{"id": voice_id, "name": label} for voice_id, label in EDGE_TTS_VOICES.items()],
     }
 
 
@@ -560,8 +582,10 @@ async def update_settings(request: SettingsRequest) -> dict[str, Any]:
         or not accent.startswith("#")
     ):
         raise HTTPException(status_code=400, detail="Accent must be a hexadecimal color.")
-    if "voice_profile" in updates and updates["voice_profile"] not in ("British Male", "Russian Male"):
-        raise HTTPException(status_code=400, detail="Choose British Male or Russian Male.")
+    if "voice_profile" in updates and updates["voice_profile"] not in EDGE_TTS_VOICES:
+        raise HTTPException(status_code=400, detail="Choose a supported Arcana neural voice.")
+    if "companion_position" in updates and updates["companion_position"] not in ("center", "top-left", "top-right", "bottom-left", "bottom-right"):
+        raise HTTPException(status_code=400, detail="Choose a valid companion position.")
     settings.update(updates)
     if assistant is not None and "response_style" in updates:
         assistant.provider.response_style = str(updates["response_style"])
