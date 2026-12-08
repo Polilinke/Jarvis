@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - tauri-desktop-integration
+      - arcana-pixel-resona-mobile
   pull_request:
     branches:
       - main
