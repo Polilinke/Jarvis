@@ -252,3 +252,35 @@ button{color:inherit}
 .message-author{color:#c8c9d5!important}
 .welcome h1,.welcome p{color:#f4f1fa;text-shadow:0 2px 12px rgba(0,0,0,.8)}
 .arcana-companion{z-index:20}
+
+
+/* Dedicated Resona workspace — polished native Arcana shell */
+.resona-page{max-width:1180px!important;padding:34px 34px 26px!important;gap:18px}
+.resona-heading{margin-bottom:18px!important}
+.resona-heading h1{font-size:32px!important;letter-spacing:-.045em!important}
+.resona-heading p{max-width:620px}
+.resona-control-card{padding:18px!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:20px!important;background:linear-gradient(145deg,rgba(18,24,39,.97),rgba(10,15,26,.96))!important;box-shadow:0 18px 45px rgba(0,0,0,.22)}
+.resona-search{display:flex;gap:10px;align-items:center;margin-bottom:15px}
+.resona-search input{flex:1;min-width:0;height:48px;padding:0 16px;border:1px solid rgba(255,255,255,.15);border-radius:13px;background:rgba(255,255,255,.055);color:#f4f5fb;font:inherit;font-size:13px;outline:none}
+.resona-search input::placeholder{color:#8d91a2}
+.resona-search input:focus{border-color:var(--accent-border);box-shadow:0 0 0 3px rgba(150,130,255,.12)}
+.resona-search .primary-button{height:46px;padding:0 18px;flex:none}
+.resona-now-playing{display:flex;align-items:center;gap:14px;min-height:86px;padding:12px;border:1px solid rgba(255,255,255,.09);border-radius:15px;background:rgba(255,255,255,.035)}
+.resona-now-playing>img,.resona-art-placeholder{width:60px;height:60px;flex:none;border-radius:10px;object-fit:cover}
+.resona-art-placeholder{display:grid;place-items:center;background:linear-gradient(145deg,rgba(130,111,220,.3),rgba(55,181,210,.14));color:#b6a8ff}
+.resona-track-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.resona-track-copy .eyebrow{font-size:9px;letter-spacing:.16em}
+.resona-track-copy strong{overflow:hidden;color:#f3f4fa;font-size:13px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+.resona-track-copy small{overflow:hidden;color:#999fb0;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.resona-transport{display:flex;gap:8px;align-items:center}
+.resona-transport button{width:40px;height:40px;padding:0;border-radius:12px}
+.resona-transport .resona-prev-icon{transform:rotate(90deg)}
+.resona-transport .resona-next-icon{transform:rotate(-90deg)}
+.resona-status{display:flex;align-items:center;gap:9px;margin-top:13px;color:#9da5b8;font-size:10px}
+.resona-status-dot{width:7px;height:7px;flex:none;border-radius:50%;background:#55d6a2;box-shadow:0 0 10px #55d6a255}
+.resona-status a{margin-left:auto;color:#b7a7ff;text-decoration:none}
+.resona-status a:hover{text-decoration:underline}
+.resona-embed-shell{height:min(760px,calc(100vh - 390px));min-height:560px;overflow:hidden;border:1px solid rgba(255,255,255,.13)!important;border-radius:20px!important;background:#080e17!important;box-shadow:0 18px 45px rgba(0,0,0,.25)}
+.resona-embed-shell iframe{display:block;width:100%;height:100%;min-height:560px;border:0;background:#080e17}
+.resona-page .workspace-note{margin:0;color:#777f91;font-size:10px}
+@media(max-width:850px){.resona-page{padding:22px 14px!important}.resona-now-playing{flex-wrap:wrap}.resona-track-copy{min-width:calc(100% - 90px)}.resona-transport{width:100%;justify-content:flex-end}.resona-embed-shell{height:680px;min-height:600px}.resona-embed-shell iframe{min-height:600px}.resona-status{flex-wrap:wrap}.resona-status a{margin-left:0}}

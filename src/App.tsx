@@ -709,7 +709,7 @@ export default function App() {
           </div>
         </section>}
         {activeTab === "Music" && <section className="content-page resona-page">
-          <div className="page-title resona-heading"><div><span className="eyebrow">ARCANA × RESONA</span><h1>Music</h1><p>Search, listen and control Resona without leaving Arcana.</p></div><ArcanaPixelFace mood={resonaTrack?.playing ? "speaking" : "idle"} size={54}/></div>
+          <div className="page-title resona-heading"><div><span className="eyebrow">ARCANA × RESONA</span><h1>Your music</h1><p>Search tracks, explore your library and control playback — all in one place.</p></div></div>
           <div className="resona-control-card">
             <form className="resona-search" onSubmit={event => { event.preventDefault(); searchResona(); }}>
               <input value={resonaQuery} onChange={event => setResonaQuery(event.target.value)} placeholder="Search songs, artists or albums…" aria-label="Search Resona"/>
@@ -726,7 +726,7 @@ export default function App() {
             </div>
             <div className="resona-status"><span className="resona-status-dot"/>{resonaStatus}<a href="https://resonalive.vercel.app/" target="_blank" rel="noreferrer">Open full Resona ↗</a></div>
           </div>
-          <div className="resona-embed-shell"><iframe ref={resonaFrame} title="Resona music player" src="https://resonalive.vercel.app/" allow="autoplay; encrypted-media; picture-in-picture" onLoad={() => { setResonaStatus("Resona loaded — connecting controls…"); resonaFrame.current?.contentWindow?.postMessage({type:"arcana:hello"}, "https://resonalive.vercel.app"); }}/></div>
+          <div className="resona-embed-shell"><iframe ref={resonaFrame} title="Resona music player" src="https://resonalive.vercel.app/?embed=arcana" allow="autoplay; encrypted-media; picture-in-picture" onLoad={() => { setResonaStatus("Resona loaded — connecting controls…"); resonaFrame.current?.contentWindow?.postMessage({type:"arcana:hello"}, "https://resonalive.vercel.app"); }}/></div>
           <p className="workspace-note">Arcana controls Resona through a restricted cross-app bridge. Your Resona account, playlists and listening history stay in Resona.</p>
         </section>}
         {activeTab === "Appearance" && <Workspace tab="Appearance"/>}
