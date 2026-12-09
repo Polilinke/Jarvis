@@ -1,25 +1,32 @@
-.arcana-pixel-face{display:block;flex:none;color:#58d8f5;overflow:visible;filter:drop-shadow(0 0 7px color-mix(in srgb,currentColor 34%,transparent));image-rendering:pixelated}
-.arcana-pixel-face .face-glow{opacity:.9}
-.arcana-pixel-face .face-screen{opacity:1}
-.arcana-pixel-face.mood-idle .face-eyes{animation:arcanaBlink 5s steps(1,end) infinite}
+.arcana-pixel-face{display:block;flex:none;color:#58d8f5;overflow:visible;filter:drop-shadow(0 0 8px color-mix(in srgb,currentColor 38%,transparent));image-rendering:pixelated;shape-rendering:crispEdges}
+.arcana-pixel-face .pixel-aura{opacity:.88}
+.arcana-pixel-face .pixel-shell{opacity:1}
+.arcana-pixel-face .pixel-antenna{filter:drop-shadow(0 0 4px currentColor);animation:arcanaAntenna 2.1s steps(2,end) infinite}
+.arcana-pixel-face .pixel-highlight{opacity:.72}
+.arcana-pixel-face.mood-idle .pixel-eyes{animation:arcanaBlink 4.8s steps(1,end) infinite}
 .arcana-pixel-face.mood-thinking{color:#91a9ff;animation:arcanaThink 1.1s steps(2,end) infinite}
+.arcana-pixel-face.mood-thinking .pixel-eyes{animation:arcanaLook 1.4s steps(2,end) infinite}
 .arcana-pixel-face.mood-listening{color:#61e5c2;animation:arcanaListen .8s steps(2,end) infinite}
+.arcana-pixel-face.mood-listening .pixel-antenna{animation-duration:.5s}
 .arcana-pixel-face.mood-speaking{color:#75d9ff}
-.arcana-pixel-face .listening-pixels{animation:arcanaListen .8s steps(2,end) infinite}
-@keyframes arcanaBlink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.25)}}
+.arcana-pixel-face.mood-speaking .pixel-mouth{animation:arcanaTalk .34s steps(1,end) infinite}
+.arcana-pixel-face.mood-speaking .pixel-cheeks{animation:arcanaCheekPulse .7s steps(2,end) infinite}
+.arcana-pixel-face .mouth-frame{display:none}
+.arcana-pixel-face:not(.mood-speaking) .mouth-closed{display:block}
+.arcana-pixel-face.mood-speaking .mouth-closed{display:block;animation:mouthClosed .34s steps(1,end) infinite}
+.arcana-pixel-face.mood-speaking .mouth-open-small{display:block;animation:mouthSmall .34s steps(1,end) infinite}
+.arcana-pixel-face.mood-speaking .mouth-open-wide{display:block;animation:mouthWide .34s steps(1,end) infinite}
+.arcana-pixel-face.mood-speaking .mouth-smile{display:block;animation:mouthSmile .34s steps(1,end) infinite}
+.arcana-pixel-face .pixel-listening{animation:arcanaListen .65s steps(2,end) infinite}
+@keyframes arcanaBlink{0%,91%,100%{transform:scaleY(1)}93%,96%{transform:scaleY(.18)}}
 @keyframes arcanaThink{0%,100%{transform:translateY(0)}50%{transform:translateY(-1px)}}
-@keyframes arcanaListen{0%,100%{opacity:.55}50%{opacity:1}}
-.pixel-welcome{width:94px;height:94px;border-radius:22px}
-.pixel-welcome .arcana-pixel-face{width:76px;height:76px}
-.pixel-avatar{border-radius:8px!important;background:transparent!important;border:0!important}
-.resona-hero{display:flex;align-items:center;gap:24px;padding:28px;border:1px solid #ffffff16;border-radius:20px;background:radial-gradient(ellipse at 10% 10%,#2dd4bf18,transparent 50%),#14141a}
-.resona-mark{width:76px;height:76px;flex:none;display:grid;place-items:center;border:1px solid #2dd4bf55;border-radius:22px;background:#2dd4bf16;color:#5de1cf}
-.resona-copy{min-width:0}
-.resona-copy h2{margin:8px 0;color:#f4f1fa;font-size:24px;letter-spacing:-.04em}
-.resona-copy p{max-width:620px;margin:0 0 18px;color:#aaa5b4;font-size:12px;line-height:1.7}
-.resona-launch{text-decoration:none}
-@media(max-width:600px){.resona-hero{align-items:flex-start;flex-direction:column;padding:21px}.resona-copy h2{font-size:21px}}
-
-.resona-heading{align-items:center}.resona-control-card{padding:16px;border:1px solid #ffffff18;border-radius:16px;background:linear-gradient(135deg,var(--accent-soft),#14141a 68%);margin-bottom:14px}.resona-search{display:flex;gap:9px}.resona-search input{flex:1;min-width:0;height:42px;padding:0 13px;border:1px solid #ffffff20;border-radius:10px;background:#0d0d13;color:#eeeaf5;font-size:12px;outline:0}.resona-search input:focus{border-color:var(--accent-border)}.resona-now-playing{display:flex;align-items:center;gap:12px;margin-top:14px;padding:11px;border:1px solid #ffffff12;border-radius:12px;background:#090a10aa}.resona-now-playing>img,.resona-art-placeholder{width:52px;height:52px;flex:none;border-radius:9px;object-fit:cover}.resona-art-placeholder{display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}.resona-track-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.resona-track-copy strong,.resona-track-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.resona-track-copy strong{font-size:12px;color:#f1edf7}.resona-track-copy small{font-size:10px;color:#9994a3}.resona-transport{display:flex;gap:6px}.resona-transport button{width:36px;height:36px;justify-content:center;padding:0}.resona-prev-icon{transform:rotate(90deg)}.resona-next-icon{transform:rotate(-90deg)}.resona-status{display:flex;align-items:center;gap:8px;margin-top:11px;color:#aaa5b4;font-size:10px}.resona-status-dot{width:7px;height:7px;border-radius:50%;background:#55d6ad;box-shadow:0 0 9px #55d6ad88}.resona-status a{margin-left:auto;color:var(--accent);text-decoration:none}.resona-embed-shell{height:min(66vh,720px);min-height:430px;overflow:hidden;border:1px solid #ffffff18;border-radius:15px;background:#08090e}.resona-embed-shell iframe{display:block;width:100%;height:100%;border:0;background:#08090e}@media(max-width:650px){.resona-search{flex-direction:column}.resona-now-playing{flex-wrap:wrap}.resona-transport{margin-left:auto}.resona-embed-shell{height:65vh;min-height:380px}}
-
-.arcana-pixel-face .face-antenna{filter:drop-shadow(0 0 4px currentColor);animation:arcanaAntenna 2.4s steps(2,end) infinite}.arcana-pixel-face .face-status{opacity:.7}.arcana-pixel-face.mood-speaking .face-mouth{animation:arcanaMouth .22s steps(2,end) infinite alternate}.arcana-pixel-face.mood-listening .face-antenna{animation-duration:.55s}@keyframes arcanaAntenna{0%,100%{opacity:.65}50%{opacity:1}}@keyframes arcanaMouth{from{transform:scaleY(.7)}to{transform:scaleY(1.35)}}
+@keyframes arcanaLook{0%,100%{transform:translateX(0)}50%{transform:translateX(1px)}}
+@keyframes arcanaListen{0%,100%{opacity:.48}50%{opacity:1}}
+@keyframes arcanaAntenna{0%,100%{opacity:.65}50%{opacity:1}}
+@keyframes arcanaTalk{0%,100%{transform:translateY(0)}50%{transform:translateY(-.5px)}}
+@keyframes arcanaCheekPulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes mouthClosed{0%,17%,68%,100%{opacity:1}18%,67%{opacity:0}}
+@keyframes mouthSmall{0%,17%,34%,67%,84%,100%{opacity:0}18%,33%,68%,83%{opacity:1}}
+@keyframes mouthWide{0%,33%,51%,83%,100%{opacity:0}34%,50%{opacity:1}}
+@keyframes mouthSmile{0%,50%,100%{opacity:0}51%,67%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.arcana-pixel-face *{animation:none!important}}

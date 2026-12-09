@@ -240,3 +240,15 @@ button{color:inherit}
 .companion-name{color:#9bb9c9;font-size:8px;font-weight:800;letter-spacing:.2em}
 .companion-caption{color:#70d8f5;font-size:9px;letter-spacing:.04em}
 @media(max-width:850px){.companion-position-card{align-items:flex-start;flex-direction:column}.companion-position-card select{width:100%}.arcana-companion{width:94px;min-height:94px;padding:6px}.companion-face{transform:scale(.86);height:62px}}
+
+
+/* Readable surfaces over user-selected wallpapers */
+.app:before{z-index:0;filter:blur(var(--wallpaper-blur,0px))}
+.app>*{z-index:1}
+.chat-scroll,.content-page{isolation:isolate}
+.message-bubble{background:rgba(14,18,29,.96)!important;border:1px solid rgba(255,255,255,.16);box-shadow:0 8px 26px rgba(0,0,0,.24);backdrop-filter:blur(22px) saturate(125%)}
+.message-row.you .message-bubble{background:rgba(25,29,43,.97)!important}
+.message-bubble p{color:#f5f6fb!important;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.message-author{color:#c8c9d5!important}
+.welcome h1,.welcome p{color:#f4f1fa;text-shadow:0 2px 12px rgba(0,0,0,.8)}
+.arcana-companion{z-index:20}

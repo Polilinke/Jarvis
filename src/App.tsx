@@ -571,7 +571,6 @@ export default function App() {
           <div className="chat-scroll">
             {messages.length === 0 ? (
               <div className="welcome">
-                <div className="welcome-mark pixel-welcome"><ArcanaPixelFace mood="idle" size={76}/></div>
                 <h1>What can I help with?</h1>
                 <p>Ask anything. Arcana is ready.</p>
               </div>
